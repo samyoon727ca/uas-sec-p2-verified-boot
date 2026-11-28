@@ -78,6 +78,8 @@ Traceability is checked on every push. [`tools/validate_trace.py`](tools/validat
 
 ## Repository map
 
+[docs/GUIDE.md](docs/GUIDE.md) is a guide to the repo for people: how it fits, how it works, what is verified and what is open.
+
 | Path | Contents | Status |
 |---|---|---|
 | [`docs/01-scope-and-trace.md`](docs/01-scope-and-trace.md) | P1 parents, child requirements, assumptions `A2-##`, changes proposed to P1 | Baselined |
