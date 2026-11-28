@@ -1,6 +1,9 @@
 [
   {"spec": "Epoch.tla", "cfg": "Epoch.cfg", "expect": "NoOldReleaseUnseals"},
   {"spec": "Epoch.tla", "cfg": "EpochMonotonic.cfg", "expect": "EpochMonotonic"},
+  {"spec": "Epoch.tla", "cfg": "NameBinding.cfg", "expect": "pass"},
+  {"spec": "Epoch.tla", "cfg": "NameBindingWitness.cfg", "expect": "CommittedReleaseNeverUnseals"},
+  {"spec": "Epoch.tla", "cfg": "NameBindingReset.cfg", "expect": "EpochMonotonic"},
   {"spec": "Boot.tla", "cfg": "Boot.cfg", "expect": "OnlyInitramfsObtainsKeys"},
   {"spec": "Boot.tla", "cfg": "BootRoot.cfg", "expect": "pass"},
   {"spec": "Boot.tla", "cfg": "BootRootWitness.cfg", "expect": "InitramfsNeverObtainsKeys"},

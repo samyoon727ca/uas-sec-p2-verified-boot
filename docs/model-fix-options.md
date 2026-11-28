@@ -6,6 +6,8 @@ The findings, as the model shows them: **A-01**, an epoch reset by `NV_UndefineS
 
 Each `pass` has a witness on the same constants, expected violated, showing the legitimate path still works: `CommittedReleaseNeverUnseals` (after `Commit(2)`, release 2 still unseals) for options 1 and 2, `InitramfsNeverObtainsKeys` for options 3 and 4.
 
+`NameBinding.cfg` is no option: it checks the name binding that today's policies and every option rely on. With `NV_DefineSpace` barred from the provisioned public area, a redefined index has another name, and no release unseals through it, while `NameBindingReset.cfg` shows that the redefinition still resets the epoch (model/README.md, **Abstract name**). The witness of `NameBinding.cfg` is `NameBindingWitness.cfg`.
+
 ## Option 1: owner auth set, unknown to the attacker
 
 **Changes.** Provisioning sets a random owner authValue (`TPM2_HierarchyChangeAuth`) and keeps it for the epoch commit of docs/03 §3.5 step 4, which already uses owner authorization. Config: `FixOwnerAuth.cfg` (`OwnerAuth = "set"`), witness `FixOwnerAuthWitness.cfg`.
@@ -62,6 +64,8 @@ From `python3 model/ci.py`: `pass` means the property holds on that configuratio
 |---|---|---|---|---|---|
 | today | Epoch.cfg | any caller | fail | — | — |
 | today | EpochMonotonic.cfg | any caller | — | fail | — |
+| name binding | NameBinding.cfg | any caller | pass | — | — |
+| name binding | NameBindingReset.cfg | any caller | — | fail | — |
 | 1 | FixOwnerAuth.cfg | any caller | pass | pass | — |
 | 2, 4 | FixPolicyDelete.cfg | any caller | pass | pass | — |
 | control, no cap | BootNoCap.cfg | root | — | — | fail |

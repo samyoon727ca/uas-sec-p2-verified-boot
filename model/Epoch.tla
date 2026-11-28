@@ -49,10 +49,15 @@ CanWrite(r) == "authwrite" \in r.attrs \/ ("ownerwrite" \in r.attrs /\ OwnerKnow
 Init == /\ nv = [i \in Indices |-> Provisioned] /\ ownerAuth = OwnerAuth /\ committed = 0
         /\ session = NoSession /\ released = {}
 
+\* Every public area NV_DefineSpace allows below. NameBinding*.cfg replace it with
+\* OtherPublicArea, a public area other than the provisioned one (README.md).
+DefineAllowed(a, p) == TRUE
+OtherPublicArea(a, p) == a # ProvAttrs \/ p # Provisioned.authPolicy
+
 \* TPM2_NV_DefineSpace under owner authorization. POLICY_DELETE needs the platform
 \* hierarchy, and the index needs a way to read and a way to write.
 NV_DefineSpace(i, a, p) ==
-  /\ ~nv[i].defined /\ OwnerKnown /\ "policy_delete" \notin a
+  /\ ~nv[i].defined /\ OwnerKnown /\ "policy_delete" \notin a /\ DefineAllowed(a, p)
   /\ a \intersect {"ownerwrite", "authwrite"} # {} /\ a \intersect {"ownerread", "authread"} # {}
   /\ nv' = [nv EXCEPT ![i] = [Undefined EXCEPT !.defined = TRUE, !.attrs = a, !.authPolicy = p]]
   /\ UNCHANGED <<ownerAuth, committed, session, released>>
