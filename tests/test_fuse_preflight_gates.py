@@ -64,7 +64,7 @@ class DevKeyTest(unittest.TestCase):
         h = DIGEST.hex()
         cases = {
             "label without -dev": (f"{h} k-cc-root\n", r"line 1: label 'k-cc-root' does not end in '-dev'"),
-            "bare -dev": (f"{h} -dev\n", r"label '-dev' does not end in '-dev'"),
+            "bare -dev": (f"{h} -dev\n", r"line 1: label '-dev' has no name before '-dev'"),
             "short hash": (f"{h[:-2]} a-dev\n", r"line 1: malformed"),
             "no label": (f"# c\n{h}\n", r"line 2: malformed"),
             "extra field": (f"{h} a-dev b-dev\n", r"line 1: malformed"),
@@ -107,6 +107,14 @@ class HabLogTest(unittest.TestCase):
         only_flash = fp.check_hab_log(HEADERS.splitlines()[0] + "\n" + CLEAN, IMAGES)
         self.assertEqual(len(only_flash), 1)
         self.assertIn("u-boot.itb sha256 header missing", only_flash[0].message)
+
+    def test_malformed_image_digest_given(self):
+        for name, value in (("short", FLASH[:-1]), ("not hex", "z" * 64), ("long", FLASH + "0")):
+            with self.subTest(name):
+                findings = fp.check_hab_log(HEADERS + CLEAN, dict(IMAGES, **{"flash.bin": value}))
+                self.assertEqual([f.message for f in findings],
+                                 [f"HAB log: flash.bin sha256 given to check the log against, {value!r}, "
+                                  "is not 64 hex digits"])
 
     def test_no_image_digest_given(self):
         findings = fp.check_hab_log(HEADERS + CLEAN, {"flash.bin": FLASH})
@@ -192,6 +200,8 @@ class CloseGateTest(unittest.TestCase):
                  "the folder": ("evidence", r"evidence is not under evidence/"),
                  "missing": ("evidence/ve07-hw/none.log", r"evidence/ve07-hw/none.log is not a file"),
                  "a directory": ("evidence/ve07-hw", r"is not a file")}
+        (self.root / "evidence" / "ve07-hw" / "link.log").symlink_to(self.root / "notes.txt")
+        cases["symlink out"] = ("evidence/ve07-hw/link.log", r"evidence/ve07-hw/link.log is not under evidence/")
         for name, (recovery, message) in cases.items():
             with self.subTest(name):
                 findings = self.close(recovery=recovery)

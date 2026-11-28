@@ -427,7 +427,10 @@ def parse_dev_inventory(text: str) -> dict[bytes, str]:
             raise PreflightError(f"dev inventory line {number}: malformed, expected '<sha256-hex> <label>', "
                                  f"got {raw.strip()!r}")
         digest, label = bytes.fromhex(fields[0]), fields[1]
-        if not label.endswith("-dev") or label == "-dev":
+        if label == "-dev":
+            raise PreflightError(f"dev inventory line {number}: label '-dev' has no name before '-dev' "
+                                 "(docs/05 rules 3 and 5): expected the key's name, e.g. 'k-cc-root-dev'")
+        if not label.endswith("-dev"):
             raise PreflightError(f"dev inventory line {number}: label {label!r} does not end in '-dev' "
                                  "(docs/05 rules 3 and 5): the inventory lists dev keys only")
         if digest in inventory:
@@ -495,7 +498,8 @@ def parse_hab_log(text: str) -> HabLog:
 
 def check_hab_log(log: str, image_sha256s: dict[str, str]) -> list[Finding]:
     """Check a captured hab_status log, as text, against the SHA-256 hex of flash.bin and u-boot.itb: it must
-    parse, name both images with these digests, and show no HAB event."""
+    parse, name both images with these digests, and show no HAB event. A given digest that is not 64 hex digits
+    is its own finding, not a log mismatch."""
     try:
         parsed = parse_hab_log(log)
     except PreflightError as e:
@@ -505,6 +509,9 @@ def check_hab_log(log: str, image_sha256s: dict[str, str]) -> list[Finding]:
         want, got = image_sha256s.get(name, "").lower(), parsed.digests.get(name)
         if not want:
             findings.append(Finding("hab log digest", f"HAB log: no {name} sha256 given to check the log against"))
+        elif not SHA256_HEX.fullmatch(want):
+            findings.append(Finding("hab log digest", f"HAB log: {name} sha256 given to check the log against, "
+                                                      f"{want!r}, is not 64 hex digits"))
         elif got is None:
             findings.append(Finding("hab log digest", f"HAB log: {name} sha256 header missing: expected "
                                                       f"'# {name} sha256: {want}'"))
