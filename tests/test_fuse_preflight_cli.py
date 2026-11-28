@@ -152,6 +152,15 @@ class CliTest(unittest.TestCase):
             self.assertIn(f"ERROR: {kind}:", output)
         self.assertIn("REFUSED: 3 blocking finding(s); no record written", output)
 
+    def test_stray_write_is_one_finding(self):
+        self.write("plan.txt", "\n".join(COMMANDS + ["fuse prog 9 3 0x2"]) + "\n")
+        output = self.assert_refused(*self.run_cli())
+        self.assertEqual(output.count("line 9:"), 1, output)        # one entry per plan line, not one per check
+        self.assertIn("ERROR: unknown fuse write: line 9: bank 9 word 3: unknown fuse write: expected none outside "
+                      "bank 6/7 words 0-3 and bank 1 word 3, got 0x00000002; it may revoke SRK index 2, which the "
+                      "images install, and neither guide states where SRK_REVOKE is", output)
+        self.assertIn("REFUSED: 1 blocking finding(s); no record written", output)
+
     def test_bad_inputs_are_findings(self):
         self.write("u-boot.itb", u_boot_itb(csf(OTHER)))
         output = self.assert_refused(*self.run_cli())
