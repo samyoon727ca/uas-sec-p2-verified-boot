@@ -225,10 +225,18 @@ def parse_fuse_plan(text: str) -> list[FuseWrite]:
     return plan
 
 
-def check_plan(plan: list[FuseWrite], digest: bytes) -> list[Finding]:
+# SRK revocation. [NXP-FUSE] (mx8m_secure_boot.txt) gives only the SRK hash fuses and the close fuse, and
+# [UBOOT-HAB] (mx8m_spl_secure_boot.txt, which defers to mx6_mx7_secure_boot.txt section 1.5 for fuses) gives
+# only the SRK hash fuses. Neither says where SRK_REVOKE is on the i.MX 8M Plus or which bit revokes which SRK.
+# So this tool does not guess: any plan write outside the SRK hash and close fuses is a finding, as it may revoke
+# the SRK index the images' CSFs install.
+def check_plan(plan: list[FuseWrite], digest: bytes, srk_indexes: list[int] | None = None) -> list[Finding]:
     """Check a parsed fuse plan against the SRK hash it is meant to burn: findings in plan order, then any SRK word
     the plan leaves out. The plan may run only if none is an error. A correct close command is still reported, as
-    its own step: closing the chip is a second permanent step with its own go-ahead (docs/05 rule 5)."""
+    its own step: closing the chip is a second permanent step with its own go-ahead (docs/05 rule 5).
+    srk_indexes, the SRK indexes the images' CSFs install, are named in the one finding for any other write."""
+    revokes = (f"; it may revoke SRK index {', '.join(map(str, srk_indexes))}, which the images install, and "
+               "neither guide states where SRK_REVOKE is" if srk_indexes else "")
     expected = dict(zip(SRK_FUSES, fuse_words(digest)))
     srk_lines = [w.line for w in plan if (w.bank, w.word) in expected]
     findings = []
@@ -261,7 +269,7 @@ def check_plan(plan: list[FuseWrite], digest: bytes) -> list[Finding]:
                                                        f"expected after line {max(srk_lines)}, got line {w.line}"))
         else:
             findings.append(Finding("unknown fuse write", f"{at}: unknown fuse write: expected none outside "
-                                                          f"bank 6/7 words 0-3 and bank 1 word 3, got {got}"))
+                                                          f"bank 6/7 words 0-3 and bank 1 word 3, got {got}{revokes}"))
     written = {(w.bank, w.word) for w in plan}
     for (bank, word), want in expected.items():
         if (bank, word) not in written:
@@ -297,7 +305,10 @@ def parse_csf(blob: bytes) -> tuple[int, int]:
         raise PreflightError(f"CSF: header tag {tag:#04x}, expected {HAB_TAG_CSF:#04x}")
     if version >> 4 != 4:
         raise PreflightError(f"CSF: version {version:#04x} is not HABv4 (0x4n)")
-    if not HAB_HEADER.size <= length <= len(blob):
+    if length < HAB_HEADER.size:
+        raise PreflightError(f"CSF: length mismatch: header says {length} bytes, shorter than its "
+                             f"{HAB_HEADER.size}-byte HAB header")
+    if length > len(blob):
         raise PreflightError(f"CSF: length mismatch: header says {length} bytes, only {len(blob)} left in the file")
     found, pos = [], HAB_HEADER.size
     while pos < length:
@@ -372,15 +383,9 @@ def extract_srk(image_path: str | Path) -> list[tuple[int, bytes, int]]:
         raise PreflightError(f"{image_path}: {e}") from None
 
 
-# SRK revocation. [NXP-FUSE] (mx8m_secure_boot.txt) gives only the SRK hash fuses and the close fuse, and
-# [UBOOT-HAB] (mx8m_spl_secure_boot.txt, which defers to mx6_mx7_secure_boot.txt section 1.5 for fuses) gives
-# only the SRK hash fuses. Neither says where SRK_REVOKE is on the i.MX 8M Plus or which bit revokes which SRK.
-# So this tool does not guess: any plan write outside the SRK hash and close fuses is a finding, as it may revoke
-# the SRK index the images' CSFs install.
-def check_images(images: dict[str, list[tuple[int, bytes, int]]], digest: bytes,
-                 plan: list[FuseWrite]) -> list[Finding]:
-    """Check what extract_srk found in each image, by image name, against the SRK hash to burn and the fuse plan:
-    every SRK table must hash to digest, and no plan write may revoke an SRK index the images use."""
+def check_images(images: dict[str, list[tuple[int, bytes, int]]], digest: bytes) -> list[Finding]:
+    """Check what extract_srk found in each image, by image name, against the SRK hash to burn: every SRK table
+    must hash to digest. A plan write that may revoke an SRK index the images use is check_plan's finding."""
     findings = []
     if not any(images.values()):
         findings.append(Finding("no image", "images: no signed image: expected the SRK table of at least one, "
@@ -391,12 +396,6 @@ def check_images(images: dict[str, list[tuple[int, bytes, int]]], digest: bytes,
             if got != digest:
                 findings.append(Finding("table mismatch", f"{name}: IVT at offset {offset:#x}: SRK table mismatch: "
                                                           f"expected hash {digest.hex()}, got {got.hex()}"))
-    indexes = ", ".join(map(str, sorted({index for found in images.values() for _, _, index in found})))
-    for w in plan:
-        if (w.bank, w.word) not in SRK_FUSES and (w.bank, w.word) != CLOSE_FUSE:
-            findings.append(Finding("revocation unchecked", f"line {w.line}: bank {w.bank} word {w.word}: revocation "
-                                    f"unchecked: expected no write that may revoke SRK index {indexes}, got "
-                                    f"{hexword(w.value)}; neither guide states where SRK_REVOKE is"))
     return findings
 
 
@@ -684,7 +683,8 @@ def main(argv: list[str] | None = None, root: Path = check_evidence.ROOT) -> int
     image_sha256s = {name: sha256s[key] for name, key in IMAGES if key in sha256s}
 
     if digest is not None and plan is not None:
-        findings += check_plan(plan, digest) + check_images(images, digest, plan)
+        indexes = sorted({index for found in images.values() for _, _, index in found})
+        findings += check_plan(plan, digest, indexes) + check_images(images, digest)
     if digest is not None and inventory is not None:
         findings += check_dev_keys(data["srk_table"], digest, inventory, args.dev_board)
     if args.dev_inventory is None:

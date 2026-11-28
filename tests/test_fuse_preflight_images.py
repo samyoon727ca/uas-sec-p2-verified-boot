@@ -81,8 +81,7 @@ class ImageTest(unittest.TestCase):
         flash, itb = self.extract(flash_bin(csf(TABLE, 2), csf(TABLE, 2))), self.extract(u_boot_itb(csf(TABLE, 2)))
         self.assertEqual(flash, [(0x400, TABLE, 2), (0x3000, TABLE, 2)])
         self.assertEqual(itb, [(0x2000, TABLE, 2)])
-        self.assertEqual(fp.check_images({"flash.bin": flash, "u-boot.itb": itb}, fp.srk_fuse_hash(TABLE),
-                                         plan_for(TABLE, "fuse prog 1 3 0x2000000")), [])
+        self.assertEqual(fp.check_images({"flash.bin": flash, "u-boot.itb": itb}, fp.srk_fuse_hash(TABLE)), [])
 
     def test_ivt_fields_and_file_offsets(self):
         spl, fit = fp.find_ivts(flash_bin(csf(TABLE), csf(TABLE)))
@@ -117,6 +116,9 @@ class ImageTest(unittest.TestCase):
                                                                      r"offset -0x20"),
             "truncated CSF": (good[:0x2034], at + r"CSF: length mismatch: header says 40 bytes, only 20 left in the "
                                                   r"file"),
+            "CSF length under its header": (good[:0x2021] + b"\x00\x02" + good[0x2023:],
+                                            at + r"CSF: length mismatch: header says 2 bytes, shorter than its "
+                                                 r"4-byte HAB header"),
             "truncated SRK table": (good[:0x2100], at + r"SRK table: length mismatch: header says 276 bytes, the data "
                                                         r"has 184"),
             "SRK table offset past the end": (u_boot_itb(csf(TABLE, offset=0x10000)),
@@ -153,7 +155,7 @@ class ImageTest(unittest.TestCase):
 
     def test_table_that_differs_from_the_planned_hash(self):
         digest, other = fp.srk_fuse_hash(TABLE), fp.srk_fuse_hash(OTHER)
-        findings = fp.check_images({"u-boot.itb": self.extract(u_boot_itb(csf(OTHER)))}, digest, plan_for(TABLE))
+        findings = fp.check_images({"u-boot.itb": self.extract(u_boot_itb(csf(OTHER)))}, digest)
         self.assertEqual(findings, [fp.Finding("table mismatch", f"u-boot.itb: IVT at offset 0x2000: SRK table "
                                                                  f"mismatch: expected hash {digest.hex()}, got "
                                                                  f"{other.hex()}")])
@@ -161,13 +163,17 @@ class ImageTest(unittest.TestCase):
     def test_write_that_may_revoke_the_srk_index_in_use(self):
         images = {"flash.bin": self.extract(flash_bin(csf(TABLE, 1), csf(TABLE, 1))),
                   "u-boot.itb": self.extract(u_boot_itb(csf(TABLE, 3)))}
-        findings = fp.check_images(images, fp.srk_fuse_hash(TABLE), plan_for(TABLE, "fuse prog 9 3 0x2"))
-        self.assertEqual(findings, [fp.Finding("revocation unchecked", "line 9: bank 9 word 3: revocation unchecked: "
-                                               "expected no write that may revoke SRK index 1, 3, got 0x00000002; "
-                                               "neither guide states where SRK_REVOKE is")])
+        indexes = sorted({index for found in images.values() for _, _, index in found})
+        digest = fp.srk_fuse_hash(TABLE)
+        self.assertEqual(fp.check_images(images, digest), [])
+        findings = fp.check_plan(plan_for(TABLE, "fuse prog 9 3 0x2"), digest, indexes)
+        self.assertEqual(findings, [fp.Finding("unknown fuse write", "line 9: bank 9 word 3: unknown fuse write: "
+                                               "expected none outside bank 6/7 words 0-3 and bank 1 word 3, got "
+                                               "0x00000002; it may revoke SRK index 1, 3, which the images install, "
+                                               "and neither guide states where SRK_REVOKE is")])
 
     def test_no_images_is_a_finding(self):
-        self.assertEqual([f.kind for f in fp.check_images({}, fp.srk_fuse_hash(TABLE), plan_for(TABLE))], ["no image"])
+        self.assertEqual([f.kind for f in fp.check_images({}, fp.srk_fuse_hash(TABLE))], ["no image"])
 
     def test_damaged_images_raise_only_preflight_errors(self):
         rng, good = random.Random(29), flash_bin(csf(TABLE, 1), csf(TABLE, 1))
@@ -178,11 +184,11 @@ class ImageTest(unittest.TestCase):
             if i % 2:
                 del data[rng.randrange(len(data)):]
             else:
-                for _ in range(rng.randint(1, 4)):  # in the IVTs and CSFs, where a flip reaches the parser
+                for _ in range(rng.randint(1, 4)):  # in the IVTs and CSFs, SRK tables included: the parser reads them
                     data[rng.choice(rng.choice(structure))] ^= 1 << rng.randrange(8)
             with self.subTest(i):
                 try:
-                    fp.check_images({"flash.bin": self.extract(bytes(data))}, digest, [])
+                    fp.check_images({"flash.bin": self.extract(bytes(data))}, digest)
                     outcomes.add("extracted")
                 except fp.PreflightError:
                     outcomes.add("refused")
