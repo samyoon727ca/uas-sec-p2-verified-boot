@@ -6,7 +6,7 @@ The findings, as the model shows them: **A-01**, an epoch reset by `NV_UndefineS
 
 Each `pass` has a witness on the same constants, expected violated, showing the legitimate path still works: `CommittedReleaseNeverUnseals` (after `Commit(2)`, release 2 still unseals) for options 1 and 2, `InitramfsNeverObtainsKeys` for options 3 and 4.
 
-`NameBinding.cfg` is no option: it checks the name binding that today's policies and every option rely on. With `NV_DefineSpace` barred from the provisioned public area, a redefined index has another name, and no release unseals through it, while `NameBindingReset.cfg` shows that the redefinition still resets the epoch (model/README.md, **Abstract name**). The witness of `NameBinding.cfg` is `NameBindingWitness.cfg`.
+`NameBinding.cfg` is not a fix option: it checks the name binding that today's policies and every option rely on. With `NV_DefineSpace` barred from the provisioned public area, a redefined index has another name, and no release unseals through it, while `NameBindingReset.cfg` shows that the redefinition still resets the epoch (model/README.md, **Abstract name**). The witness of `NameBinding.cfg` is `NameBindingWitness.cfg`.
 
 ## Option 1: owner auth set, unknown to the attacker
 
