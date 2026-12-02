@@ -46,9 +46,11 @@ PCRS = {i: "00" * 32 for i in ap.POLICY_PCRS}
 PCR_SELECTION = "sha256:" + ",".join(map(str, ap.POLICY_PCRS))
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "a01-trace.json"
 S = ["-S", "session.ctx"]
+COMMITTED = 2   # the epoch the trace's Commit(2) commits: release 2's, the newer release
 # The A-01 trace's actions (model/Epoch.tla) and their replay, by hand; {placeholders} as in model/README.md.
 A01 = [
-    ("Commit", [["tpm2_nvsetbits", "-Q", "{epoch_index}", "-C", "o", "-i", f"{1 << 2:#x}"]]),   # section 3.5, step 4
+    ("Commit", [["tpm2_nvsetbits", "-Q", "{epoch_index}", "-C", "o",
+                 "-i", f"{1 << COMMITTED:#x}"]]),   # section 3.5, step 4, as provision.commit_epoch
     ("NV_UndefineSpace", [["tpm2_nvundefine", "-Q", "{epoch_index}", "-C", "o"]]),   # with the empty owner auth
     ("NV_DefineSpace", [["tpm2_nvdefine", "-Q", "{epoch_index}", "-C", "o", "-s", str(ap.EPOCH_NV_SIZE),
                          "-a", provision.EPOCH_NV_ATTRIBUTES]]),   # the provisioned attributes and size
@@ -98,9 +100,9 @@ class ReplayA01Test(unittest.TestCase):
         subprocess.run(["openssl", "pkey", "-in", str(kpol), "-pubout", "-out", str(self.wd / "kpol.pem")],
                        check=True, capture_output=True)
         self.prov = provision.provision(self.tmp, self.tmp, kpol, PCRS, epoch=1)   # writes release 1's policy
-        self.release = {1: self.prov.data / "policy", 2: self.tmp / "release2" / "policy"}
-        approved = ap.approved_policy(PCRS, 2)
-        ap.write_policy(self.release[2].parent, approved, ap.sign(kpol, approved), 2)
+        self.release = {1: self.prov.data / "policy", COMMITTED: self.tmp / f"release{COMMITTED}" / "policy"}
+        approved = ap.approved_policy(PCRS, COMMITTED)
+        ap.write_policy(self.release[COMMITTED].parent, approved, ap.sign(kpol, approved), COMMITTED)
         self.tpm = provision.TcpSwtpm(self.prov.state)
         self.addCleanup(self.tpm.stop)
 
@@ -163,12 +165,13 @@ class ReplayA01Test(unittest.TestCase):
                     unsealed.append(hashlib.sha256(out).hexdigest())   # the key is kept in memory only
             if step["action"] == "Commit":   # the baseline: release 1 is refused at PolicyNV (TC-08)
                 self.start_session()
-                with self.assertRaises(subprocess.CalledProcessError, msg="release 1 passed PolicyNV after epoch 2"):
+                with self.assertRaises(subprocess.CalledProcessError,
+                                       msg=f"release 1 passed PolicyNV after epoch {COMMITTED}"):
                     self.policy_nv(1)
                 self.tpm2("flushcontext", "-s")
                 self.start_session()
-                self.policy_nv(2)
-                self.assertEqual(self.authorize_and_unseal(self.release[2]), self.prov.secrets_sha256[KEY])
+                self.policy_nv(COMMITTED)
+                self.assertEqual(self.authorize_and_unseal(self.release[COMMITTED]), self.prov.secrets_sha256[KEY])
             elif step["action"] == "NV_SetBits":
                 name = re.search(r"name:\s*([0-9a-f]+)", self.tpm2("nvreadpublic", EPOCH_NV)).group(1)
                 self.assertEqual(name, ap.nv_name().hex(),
