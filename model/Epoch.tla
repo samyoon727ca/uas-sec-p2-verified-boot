@@ -121,6 +121,10 @@ NoOldReleaseUnseals == \A r \in released : r[1] >= r[2]
 EpochOf(r) == IF r.bits = {} THEN 0 ELSE CHOOSE b \in r.bits : \A c \in r.bits : c <= b
 EpochMonotonic == [][LET was == nv[EpochIdx]  now == nv'[EpochIdx] IN now.defined /\ now.written =>
                        EpochOf(now) >= committed' /\ (was.defined /\ was.written => EpochOf(now) >= EpochOf(was))]_vars
+\* Name binding (3.4): PolicyNV on an index whose attributes or authPolicy differ from provisioning never yields a signed digest.
+PolicyNVBindsPublicArea == [][\A i \in Indices, b \in SUBSET Bits :
+                              PolicyNV(i, b) /\ OtherPublicArea(nv[i].attrs, nv[i].authPolicy)
+                              => session'.digest \notin Signed]_vars
 \* Witness, expected violated: after Commit(2), release 2 still obtains the keys.
 CommittedReleaseNeverUnseals == <<2, 2>> \notin released
 =============================================================================
