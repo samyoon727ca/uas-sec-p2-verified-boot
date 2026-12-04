@@ -2,13 +2,15 @@
 
 This manual walks through P2's hardware work on the companion computer, a DEBIX Model A with an SPI TPM 2.0, one step at a time. Each step is written before it is run and corrected afterwards, so it matches what actually worked on the bench. The [bench log](log.md) records when each step ran and what went wrong.
 
+Use the [runnable bring-up checklist for Steps 1–4](bringup-checklist.md) to run the companion-computer bench and capture evidence.
+
 Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (docs/02 §2.7, OI2-02) are not in this manual.
 
 | Step | What it does | Needs | Status |
 |---|---|---|---|
 | [1](#step-1-first-boot-with-the-serial-console) | First boot of the vendor image, with the serial console on the PC | Board, Debug Probe, card A | Started 2026-10-24; wiring and boot (1.4 to 1.6) not yet recorded |
-| 2 | USB recovery check and a read-only fuse read | Step 1, USB-A to USB-C cable, NXP `uuu` | Not written yet |
-| 3 | 3.3 V supply for the TPM, measured before the TPM goes on | Step 2, breadboard, regulator, meter | Not written yet |
+| 2 | USB recovery check and a read-only fuse read | Step 1, USB-A to USB-C cable, NXP `uuu` | Awaiting bench run |
+| 3 | 3.3 V supply for the TPM, measured before the TPM goes on | Step 2, breadboard, regulator, meter | Awaiting bench run |
 | 4 | Check that the TPM answers on ECSPI2 | Step 3, the TPM (due about 2026-11-13) | Waiting for the TPM |
 | 5 | Pixhawk 6X console and read-only SWD | The Pixhawk (not bought) | Not started |
 
@@ -28,7 +30,7 @@ Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (d
 |---|---|---|
 | DEBIX Model A, 2 GB (OKdo EMB-iMX8MP-02) | All | |
 | Raspberry Pi Debug Probe (Adafruit #5699) | 1, 5 | Use its USB cable and its JST-to-male lead (the one with male pins) |
-| 2.54 to 2.0 mm F/F jumpers (Adafruit #1919) | 1, 3 | Read [the jumper section](#the-254-to-20-mm-jumpers) first |
+| 2.54 to 2.0 mm F/F jumpers (Adafruit #1919) | 1, 3, 4 | Read [the jumper section](#the-254-to-20-mm-jumpers) first |
 | Raspberry Pi 5.1 V 3 A USB-C supply (Adafruit #4298) | All | Powers the DEBIX |
 | 2 × 32 GB microSD, marked A and B | 1 (A), later (B) | Write on the card with a fine marker; tape can jam the slot |
 | USB-A to USB-C cable (Adafruit #4474) | 2 | PC to the DEBIX OTG port |
@@ -72,10 +74,10 @@ The pins this manual uses:
 | 40 | GND | 1 | Nothing: the housing's spare wire, end taped | B |
 | 5 | GND | 3 | Breadboard ground rail | C |
 | 6 | VDD_5V | 3 | Regulator input | C |
-| 22 | ECSPI2_SS0 | 3 | TPM CS | D |
-| 24 | ECSPI2_MOSI | 3 | TPM MOSI | D |
-| 26 | ECSPI2_MISO | 3 | TPM MISO | E |
-| 28 | ECSPI2_SCLK | 3 | TPM CLK | E |
+| 22 | ECSPI2_SS0 | 4 | TPM CS | D |
+| 24 | ECSPI2_MOSI | 4 | TPM MOSI | D |
+| 26 | ECSPI2_MISO | 4 | TPM MISO | E |
+| 28 | ECSPI2_SCLK | 4 | TPM CLK | E |
 
 ## The 2.54 to 2.0 mm jumpers
 
@@ -192,10 +194,6 @@ Check before any power goes on:
 | Messages appear but typing does nothing | Orange not reaching pin 9 | Reseat housing A and the orange pin |
 | No U-Boot messages at all | Card not seated or not written | Reseat the card; if that fails, write it again |
 | No `30830000.spi` in the listing | The image's devicetree differs from the one P2 checked | Record it. Don't change the devicetree; ask first |
-
-## Steps 2 to 5
-
-Each step will be written in this format before it is run: recovery check and fuse read (2), the TPM's power supply (3), the TPM on SPI (4), and the Pixhawk bench check (5).
 
 ## Sources
 
