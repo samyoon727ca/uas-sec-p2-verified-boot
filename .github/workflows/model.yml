@@ -4,9 +4,9 @@ name: model
 on:
   push:
     branches: [main]
-    paths: ["model/**", "tests/model/**", "tests/ve07/provision.py", "tools/approve_policy.py", "cc/emu/install-host-packages.sh", "cc/emu/host-packages.txt", ".github/workflows/model.yml"]
+    paths: ["model/**", "tests/model/**", "tests/ve07/provision.py", "tools/approve_policy.py", "cc/emu/install-host-packages.sh", ".github/workflows/model.yml"]
   pull_request:
-    paths: ["model/**", "tests/model/**", "tests/ve07/provision.py", "tools/approve_policy.py", "cc/emu/install-host-packages.sh", "cc/emu/host-packages.txt", ".github/workflows/model.yml"]
+    paths: ["model/**", "tests/model/**", "tests/ve07/provision.py", "tools/approve_policy.py", "cc/emu/install-host-packages.sh", ".github/workflows/model.yml"]
   workflow_dispatch:
 
 permissions:
@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install pinned host packages from the Ubuntu snapshot (swtpm, tpm2-tools for tests/model)
-        run: cc/emu/install-host-packages.sh || { sleep 60; cc/emu/install-host-packages.sh; }   # one retry: apt can fail transiently
+      - name: Install pinned host packages from the Ubuntu snapshot (swtpm, tpm2-tools, openssl for tests/model)
+        run: cc/emu/install-host-packages.sh model/host-packages.txt || { sleep 60; cc/emu/install-host-packages.sh model/host-packages.txt; }   # one retry: apt can fail transiently
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tla
