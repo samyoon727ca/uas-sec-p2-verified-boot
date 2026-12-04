@@ -1,8 +1,0 @@
-# Ubuntu 24.04 host packages for the model replay tests (tests/model), from
-# the same archive snapshot as cc/emu/host-packages.txt, installed by
-# cc/emu/install-host-packages.sh model/host-packages.txt.
-snapshot: 20261002T000000Z
-openssl 3.0.13-0ubuntu3.16
-swtpm 0.7.3-0ubuntu5.24.04.1
-swtpm-tools 0.7.3-0ubuntu5.24.04.1
-tpm2-tools 5.6-1build4
