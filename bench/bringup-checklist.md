@@ -41,6 +41,9 @@ Lay the board flat with Ethernet and USB toward you. On the left edge, PWR is ab
 ![Board orientation and the PWR, OTG, SW1 and J2 locations](img/board-top.svg)
 ![Photo showing J2 at the board edge and J10 and J6 beside it](img/j2-photo.jpg)
 ![J2 signal map and housing positions](img/j2-map.svg)
+
+**Caption: the map labels housings D and E "Step 3". Step 3 adds only housing C. Seat housings D and E in Step 4, after Step 3's voltage check passes.**
+
 ![Adafruit #1919 two-wire housing and individual sockets](img/jumper-1919.svg)
 
 Each #1919 housing connects both pins. Seat it straight down and flag both wires at their 2.54 mm ends. Pull by the housing when removing it.
@@ -58,6 +61,20 @@ Each #1919 housing connects both pins. Seat it straight down and flag both wires
 `evidence/bench-bringup/<YYYY-MM-DD>/stepN-<name>.<ext>`
 
 Use the date of the run. Keep raw files in the local session folder and upload the reviewed files to the matching Foreman slots. Record the observed results in sign-off, using `pass`, `fail` or `blocked`.
+
+This path is for capture and review only. [`tools/check_evidence.py`](../tools/check_evidence.py) accepts only `<event>-<ci|hw>/<YYYYMMDD>-<commit>` run folders and fails on any file in `evidence/<folder>/<subfolder>/` that `evidence/SHA256SUMS` does not list, so never merge `evidence/bench-bringup/`. Before committing evidence:
+
+1. Review and redact every file. Registered files are never edited ([evidence rules](../docs/06-verification.md#64-evidence-rules)).
+2. Copy the reviewed files, unchanged and with the same names, into `evidence/ve07-hw/<YYYYMMDD>-<commit>/`. Use the run date and the short hash of the commit whose checklist you followed (`git rev-parse --short HEAD`).
+3. Add a `summary.md` there that names this as a Steps 1–4 bench bring-up, copies the sign-off results and states that it records no test-case result. Omit `summary.json`, which records test-case results.
+4. Delete `evidence/bench-bringup/`, then register the hashes and check the manifest:
+
+   ```sh
+   python3 -B tools/check_evidence.py --add ve07-hw/<YYYYMMDD>-<commit>
+   python3 -B tools/check_evidence.py
+   ```
+
+5. Commit the run folder with `evidence/SHA256SUMS`. Leave `hw_status` and `hw_evidence` in `data/testcases.csv` unchanged.
 
 ## Step 1: First boot with the serial console
 
@@ -112,8 +129,17 @@ Use the date of the run. Keep raw files in the local session folder and upload t
 3. Plug the 5.1 V 3 A supply into the DEBIX **PWR** port.
 4. Watch for the U-Boot banner, Linux boot messages and a `login:` prompt. Press Enter if the screen goes quiet.
 5. Log in as `debix` using the vendor default password listed on the DEBIX images page.
-6. Change the password immediately with `passwd` and save it in the owner's password manager.
-7. Run the baseline commands in PuTTY. The `echo` adds a newline after the model string.
+6. Before changing anything, confirm Linux booted from card A. With SW1 unfitted, another boot source can show the same kernel and model. Run these read-only checks. PuTTY records them in the session log.
+
+   ```sh
+   findmnt -n -o SOURCE /
+   lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
+   grep . /sys/block/mmcblk*/device/type
+   ```
+
+   The root partition from `findmnt` must sit on an `mmcblkN` disk of roughly 28–30 G (card A's 32 GB) in `lsblk`, and that same `mmcblkN` must read `SD` in the last command. If root is on a disk that reads `MMC` (eMMC) or on a non-`mmcblk` disk, or you cannot match the three outputs, do not run `passwd`. Run `sudo poweroff`, unplug PWR and record **fail** with the log. Do not retry.
+7. Change the password with `passwd` and save it in the owner's password manager.
+8. Run the baseline commands in PuTTY. The `echo` adds a newline after the model string.
 
    ```sh
    uname -a
@@ -121,7 +147,7 @@ Use the date of the run. Keep raw files in the local session folder and upload t
    ls -l /sys/class/spidev/
    ```
 
-8. Find the `spidev` link containing `30830000.spi` (ECSPI2). Record its name, for example `spidev1.0`, for Step 4.
+9. Find the `spidev` link containing `30830000.spi` (ECSPI2). Record its name, for example `spidev1.0`, for Step 4.
 
 ### 1.6 Shut down
 
@@ -130,7 +156,7 @@ Use the date of the run. Keep raw files in the local session folder and upload t
 3. Close PuTTY and save the reviewed session output in the log slot below.
 4. Leave housings A and B in place for Step 2.
 
-**Expected result:** Etcher verifies card A. PuTTY shows U-Boot and Linux booting to a login prompt. `uname -a` reports Linux 6.1.22, the model identifies the DEBIX Model A, and a `spidev` symlink points under `30830000.spi`.
+**Expected result:** Etcher verifies card A. PuTTY shows U-Boot and Linux booting to a login prompt, and the boot-source check puts the root filesystem on the `SD` card. `uname -a` reports Linux 6.1.22, the model identifies the DEBIX Model A, and a `spidev` symlink points under `30830000.spi`.
 
 If the hash or flash verification fails, the wiring check fails, the console cannot reach login, or the baseline output differs, stop. Shut down if Linux is running, disconnect power and record **fail** with the available evidence. Do not retry in this run.
 
@@ -201,7 +227,7 @@ If outside 3.23–3.37 V, unplug power immediately, record **fail**, and do not 
 4. Connect TPM GND to the common GND rail and TPM 3.3 V to the verified breadboard 3.3 V rail. Leave the TPM reset on its module pull-up (DD2-17). [Boot-chain design decisions](../docs/02-cc-boot-chain.md#26-design-decisions)
 5. Check each signal and power connection end to end. Verify that the TPM uses the regulator output, J10 and J6 are bare, and J2 pins 8, 10 and 12 are bare. Take the full wiring photo.
 6. Connect the probe to the PC and open a fresh PuTTY log using `debix-console`.
-7. Boot card A and log in.
+7. Boot card A, log in and repeat the Step 1.5 boot-source check. If root is not on the `SD` card, shut down, record **fail** and do not retry.
 8. Run the kernel and device-node checks. Look for a TPM on the ECSPI2 chip select used above and for `/dev/tpm0` and `/dev/tpmrm0`.
 
    ```sh
