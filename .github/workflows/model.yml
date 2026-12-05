@@ -21,8 +21,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install pinned host packages from the Ubuntu snapshot (swtpm, tpm2-tools for tests/model)
-        run: cc/emu/install-host-packages.sh || { sleep 60; cc/emu/install-host-packages.sh; }   # one retry: apt can fail transiently
+      - name: Install pinned host packages from the Ubuntu snapshot (swtpm, tpm2-tools, openssl for tests/model)
+        run: |
+          # Subset of the shared pin list needed by tests/model; bounded retries for transient snapshot 503s.
+          list="$RUNNER_TEMP/model-host-packages.txt"
+          awk '$1 ~ /^(snapshot:|openssl|swtpm|swtpm-tools|tpm2-tools)$/' cc/emu/host-packages.txt > "$list"
+          test "$(wc -l < "$list")" -eq 5
+          for delay in 30 60 0; do
+            cc/emu/install-host-packages.sh "$list" && break
+            test "$delay" -gt 0 || exit 1
+            sleep "$delay"
+          done
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tla
