@@ -49,10 +49,15 @@ CanWrite(r) == "authwrite" \in r.attrs \/ ("ownerwrite" \in r.attrs /\ OwnerKnow
 Init == /\ nv = [i \in Indices |-> Provisioned] /\ ownerAuth = OwnerAuth /\ committed = 0
         /\ session = NoSession /\ released = {}
 
+\* Every public area NV_DefineSpace allows below. NameBinding*.cfg replace it with
+\* OtherPublicArea, a public area other than the provisioned one (README.md).
+DefineAllowed(a, p) == TRUE
+OtherPublicArea(a, p) == a # ProvAttrs \/ p # Provisioned.authPolicy
+
 \* TPM2_NV_DefineSpace under owner authorization. POLICY_DELETE needs the platform
 \* hierarchy, and the index needs a way to read and a way to write.
 NV_DefineSpace(i, a, p) ==
-  /\ ~nv[i].defined /\ OwnerKnown /\ "policy_delete" \notin a
+  /\ ~nv[i].defined /\ OwnerKnown /\ "policy_delete" \notin a /\ DefineAllowed(a, p)
   /\ a \intersect {"ownerwrite", "authwrite"} # {} /\ a \intersect {"ownerread", "authread"} # {}
   /\ nv' = [nv EXCEPT ![i] = [Undefined EXCEPT !.defined = TRUE, !.attrs = a, !.authPolicy = p]]
   /\ UNCHANGED <<ownerAuth, committed, session, released>>
@@ -116,6 +121,10 @@ NoOldReleaseUnseals == \A r \in released : r[1] >= r[2]
 EpochOf(r) == IF r.bits = {} THEN 0 ELSE CHOOSE b \in r.bits : \A c \in r.bits : c <= b
 EpochMonotonic == [][LET was == nv[EpochIdx]  now == nv'[EpochIdx] IN now.defined /\ now.written =>
                        EpochOf(now) >= committed' /\ (was.defined /\ was.written => EpochOf(now) >= EpochOf(was))]_vars
+\* Name binding (3.4): PolicyNV on an index whose attributes or authPolicy differ from provisioning never yields a signed digest.
+PolicyNVBindsPublicArea == [][\A i \in Indices, b \in SUBSET Bits :
+                              PolicyNV(i, b) /\ OtherPublicArea(nv[i].attrs, nv[i].authPolicy)
+                              => session'.digest \notin Signed]_vars
 \* Witness, expected violated: after Commit(2), release 2 still obtains the keys.
 CommittedReleaseNeverUnseals == <<2, 2>> \notin released
 =============================================================================
