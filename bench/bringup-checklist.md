@@ -1,6 +1,6 @@
-# DEBIX Model A and ANAVI TPM 2.0 bench bring-up
+# DEBIX Model A and ST STPM4RasPIV21 bench bring-up
 
-Bring up the P2 companion-computer bench for VE-07 (SR-005 and SR-010) and check USB recovery for OI2-07. Use the 2 GB DEBIX Model A `EMB-iMX8MP-02` with SW1 unfitted, vendor Ubuntu 22.04 V3.14 (`DEBIX-Model-A-B-Infinity_Ubuntu22.04_L6.1.22_V3.14_20260325.img`), NXP `uuu` 1.5.243, and ANAVI TPM 2.0 with the Infineon SLB9672. [Bench manual](README.md) · [Bench log](log.md)
+Bring up the P2 companion-computer bench for VE-07 (SR-005 and SR-010) and check USB recovery for OI2-07. Use the 2 GB DEBIX Model A `EMB-iMX8MP-02` with SW1 unfitted, vendor Ubuntu 22.04 V3.14 (`DEBIX-Model-A-B-Infinity_Ubuntu22.04_L6.1.22_V3.14_20260325.img`), NXP `uuu` 1.5.243, and ST STPM4RasPIV21 board SC-KTPM-RASPIKJ1 with an ST33KTPM2X32DKJ1. [Bench manual](README.md) · [Bench log](log.md)
 
 ## Prerequisites
 
@@ -11,13 +11,13 @@ Bring up the P2 companion-computer bench for VE-07 (SR-005 and SR-010) and check
 | 2.54 to 2.0 mm F/F jumpers (Adafruit #1919) | Five two-wire housings, A–E |
 | Raspberry Pi 5.1 V 3 A USB-C supply (Adafruit #4298) | DEBIX PWR port |
 | 2 × 32 GB microSD cards, marked A and B | Mark each card with a fine pen so it fits the slot |
-| USB-A to USB-C cable (Adafruit #4474) | PC to the DEBIX OTG port |
+| 2 × USB-A to USB-C cables (Adafruit #4474) | Use one for PC to DEBIX OTG |
 | Breadboard (Adafruit #3314) | Regulator and power rails |
-| M/M jumpers (Adafruit #1957) | Breadboard connections |
+| M/M jumpers (Adafruit #1957) | Breadboard wiring, TPM power and SPI selection |
 | LD1117-3.3 (Adafruit #2165) | TO-220 regulator |
 | 2 × 10 µF electrolytic capacitors | Regulator input and output |
-| Multimeter | Measure the 3.3 V rail |
-| ANAVI TPM 2.0 (Infineon SLB9672) and its module pinout | SPI TPM on ECSPI2 |
+| Multimeter | Measure the 3.3 V rail and check socket continuity |
+| 2 × ST STPM4RasPIV21 boards (SC-KTPM-RASPIKJ1) | Use one on ECSPI2 in Step 4. Reserve the second for TC-07 |
 | Masking tape and pen | Flag wires with J2 pin numbers and cover the spare socket |
 | Phone camera | Wiring and measurement evidence |
 
@@ -60,21 +60,7 @@ Each #1919 housing connects both pins. Seat it straight down and flag both wires
 
 `evidence/bench-bringup/<YYYY-MM-DD>/stepN-<name>.<ext>`
 
-Use the date of the run. Keep raw files in the local session folder and upload the reviewed files to the matching Foreman slots. Record the observed results in sign-off, using `pass`, `fail` or `blocked`.
-
-This path is for capture and review only. [`tools/check_evidence.py`](../tools/check_evidence.py) accepts only `<event>-<ci|hw>/<YYYYMMDD>-<commit>` run folders and fails on any file in `evidence/<folder>/<subfolder>/` that `evidence/SHA256SUMS` does not list, so never merge `evidence/bench-bringup/`. Before committing evidence:
-
-1. Review and redact every file. Registered files are never edited ([evidence rules](../docs/06-verification.md#64-evidence-rules)).
-2. Copy the reviewed files, unchanged and with the same names, into `evidence/ve07-hw/<YYYYMMDD>-<commit>/`. Use the run date and the short hash of the commit whose checklist you followed (`git rev-parse --short HEAD`).
-3. Add a `summary.md` there that names this as a Steps 1–4 bench bring-up, copies the sign-off results and states that it records no test-case result. Omit `summary.json`, which records test-case results.
-4. Delete `evidence/bench-bringup/`, then register the hashes and check the manifest:
-
-   ```sh
-   python3 -B tools/check_evidence.py --add ve07-hw/<YYYYMMDD>-<commit>
-   python3 -B tools/check_evidence.py
-   ```
-
-5. Commit the run folder with `evidence/SHA256SUMS`. Leave `hw_status` and `hw_evidence` in `data/testcases.csv` unchanged.
+Keep the raw files in the local session folder. Review the captures, then upload each to its named Foreman slot for the run date. Preserve the dated files with the bench sign-off. Record `pass`, `fail` or `blocked` for each step attempted and identify its evidence files in the table.
 
 ## Step 1: First boot with the serial console
 
@@ -168,14 +154,9 @@ If the hash or flash verification fails, the wiring check fails, the console can
 1. With PWR and OTG unplugged, remove card A. Leave SW1 unfitted.
 2. On the PC, run `uuu -lsusb` in PowerShell before connecting OTG. Record the baseline listing and confirm the banner identifies version 1.5.243.
 3. Connect the PC to **OTG** (the lower USB-C port) with the #4474 cable. Open `debix-console` in PuTTY to observe any boot messages.
-4. Connect the 5.1 V supply to **PWR** for a cold start with the slot empty.
-5. Run the same listing again on the PC and save both listings. Note that SW1 is unfitted, card A is out, and whether the UART showed a boot from another source.
-
-   ```powershell
-   uuu -lsusb
-   ```
-
-6. Look for a new i.MX 8M Plus USB serial-download entry (`SDPS`, `MX8MP`, VID:PID `1fc9:0146`). This checks whether card removal and a cold start reach the ROM's recovery endpoint on this board (OI2-07). Use only the listing command. If the device is absent or the listing fails, save the host output and UART messages. If Linux booted from another source and the console is accessible, shut it down normally. Disconnect PWR and OTG, record **fail** and do not retry.
+4. Connect the 5.1 V supply to **PWR** for a cold start with the slot empty. Start a 60-second timer.
+5. Run `uuu -lsusb` immediately and about every five seconds until a new i.MX 8M Plus ROM entry appears (`SDPS`, `MX8MP`, VID:PID `1fc9:0146`). If it has yet to appear when the timer expires, take one final listing. Keep the board powered throughout. Save the baseline and every listing with its elapsed time, including any errors.
+6. Record whether the endpoint appeared with SW1 unfitted and card A removed, and any UART evidence of another boot source. If the final listing succeeds and the endpoint was absent throughout the window, record **fail** for this recovery check. If host errors prevent a valid observation through the deadline, record **blocked** with the errors. In either case, shut down Linux if it booted and the console is accessible, disconnect PWR and OTG, and stop. Do not retry in this run.
 7. Unplug PWR and OTG after the recovery check.
 8. Reinsert card A while the board is unpowered.
 9. Close and reopen `debix-console` to start a fresh PuTTY log.
@@ -191,7 +172,7 @@ If the hash or flash verification fails, the wiring check fails, the console can
 12. Record the returned words as found and whether the `SEC_CONFIG` close bit is set. Use the cold-start USB observation to establish recovery behavior with SW1 unfitted.
 13. Unplug PWR at the U-Boot prompt before Linux starts. Close PuTTY and save the fuse-read log. Leave card A and housings A and B installed.
 
-**Expected result:** `uuu -lsusb` lists the i.MX 8M Plus ROM device after the card-out cold start. The card-in boot reaches the U-Boot prompt and the log shows all eight SRK words and bank 1 word 3, without command or read errors. Fuse values are a baseline to record as found.
+**Expected result:** `uuu -lsusb` lists the i.MX 8M Plus ROM device within the enumeration window after the card-out cold start. The card-in boot reaches the U-Boot prompt and the log shows all eight SRK words and bank 1 word 3, without command or read errors. Fuse values are a baseline to record as found.
 
 If U-Boot cannot be interrupted or any read fails, stop and save the available output. Shut down if Linux booted, then unplug power. Record **fail** and do not retry.
 
@@ -209,7 +190,7 @@ If U-Boot cannot be interrupted or any read fails, stop and save the available o
 7. Connect one 10 µF capacitor from VIN to GND, positive lead to VIN. Connect the other from VOUT to GND, positive lead to VOUT. **Check both negative stripes go to GND.**
 8. Trace the wiring before applying power. Check that only pin 6 feeds VIN, VOUT is separate from VIN and GND, the ground rail is common, and pins 8, 10 and 12 and headers J10 and J6 are bare. If any check fails, leave the board unpowered and record **fail** with the wiring photo. Do not retry.
 9. Take the regulator-wiring photo. Set the multimeter to DC volts. With the leads in COM and V, place black on the breadboard GND rail and red on the 3.3 V rail.
-10. Reconnect the probe to the PC and apply PWR to the DEBIX. Read the voltage with the TPM unattached and take the multimeter photo if the reading is in range.
+10. Reconnect the probe to the PC, open `debix-console` and apply PWR to the DEBIX. Read the voltage with the TPM unattached and take the multimeter photo if the reading is in range.
 11. On a pass, use the console to run `sudo poweroff`. Wait for shutdown, then unplug PWR and the probe's USB cable before removing the meter leads. Leave housing C and the regulator wired for Step 4.
 
 **Expected result:** The regulator output is steady at 3.23–3.37 V measured between the breadboard 3.3 V and GND rails. The regulator and capacitors show no abnormal heat.
@@ -219,44 +200,47 @@ If outside 3.23–3.37 V, unplug power immediately, record **fail**, and do not 
 - **Photo capture point:** Close-up of Housing C on J2 pins 5/6 and the breadboard LD1117-3.3 circuit with capacitor stripes visible. Save as `step3-regulator-wiring.jpg`.
 - **Photo capture point:** Multimeter reading across the breadboard 3.3 V and GND rails under power. Save as `step3-multimeter.jpg`.
 
-## Step 4: Wire ANAVI TPM 2.0 (SLB9672) to ECSPI2 and verify response
+## Step 4: Wire the ST TPM board (ST33KTPM) to ECSPI2 and verify response
 
-1. Confirm Step 3 passed and PWR, OTG and the probe's USB cable are unplugged. Identify CS, MOSI, MISO, CLK, 3.3 V and GND on the ANAVI module using its pinout and connector orientation.
-2. Seat housing D along J2 pins 22 (`ECSPI2_SS0`) and 24 (`ECSPI2_MOSI`). Flag both wires, then connect 22 to TPM CS and 24 to TPM MOSI.
-3. Seat housing E along J2 pins 26 (`ECSPI2_MISO`) and 28 (`ECSPI2_SCLK`). Flag both wires, then connect 26 to TPM MISO and 28 to TPM CLK.
-4. Connect TPM GND to the common GND rail and TPM 3.3 V to the verified breadboard 3.3 V rail. Leave the TPM reset on its module pull-up (DD2-17). [Boot-chain design decisions](../docs/02-cc-boot-chain.md#26-design-decisions)
-5. Check each signal and power connection end to end. Verify that the TPM uses the regulator output, J10 and J6 are bare, and J2 pins 8, 10 and 12 are bare. Take the full wiring photo.
-6. Connect the probe to the PC and open a fresh PuTTY log using `debix-console`.
-7. Boot card A, log in and repeat the Step 1.5 boot-source check. If root is not on the `SD` card, shut down, record **fail** and do not retry.
-8. Run the kernel and device-node checks. Look for a TPM on the ECSPI2 chip select used above and for `/dev/tpm0` and `/dev/tpmrm0`.
+1. Confirm Step 3 passed and PWR, OTG and the probe's USB cable are unplugged. Identify the labelled top pins and the matching underside socket on one ST board. [TPM board pin map](README.md#the-tpm-board)
+2. Seat housing D along J2 pins 22 (`ECSPI2_SS0`) and 24 (`ECSPI2_MOSI`). Flag the #1919 sockets with their J2 numbers. Push socket 22 onto TPM top pin 24 (`CS0`) and socket 24 onto top pin 19 (`MO`).
+3. Seat housing E along J2 pins 26 (`ECSPI2_MISO`) and 28 (`ECSPI2_SCLK`). Flag the sockets. Push socket 26 onto TPM top pin 21 (`MI`) and socket 28 onto top pin 23 (`CK`).
+4. Before applying power, use the meter in continuity mode to identify the underside holes. Check for a beep from hole 1 to `VPS`, from hole 6 to a `GND` pin, and from holes 15 and 17 to their respective top pins. If any check fails, stop with power unplugged and record **fail**.
+5. Join holes 15 and 17 with one #1957 M/M jumper to select SPI. If supplied, a cap across the corresponding top pins can make this connection instead.
+6. Run #1957 M/M jumpers from the verified breadboard 3.3 V rail to the hole under pin 1 (`VPS`) and from GND to the hole under pin 6 (`GND`).
+7. Leave TPM pin 7 (`RST`, pulled up by R3 per DD2-17) and pins 22 (`IRQ`), 12 (`PP`), 3 (`SDA`) and 5 (`SCL`) open. Do not press the board's reset button during a run.
+8. Check each connection against the pin map, including the SPI select link and the supply polarity. Verify J10, J6 and J2 pins 8, 10 and 12 are bare. Take the full wiring photo before applying power.
+9. Connect the probe to the PC and open a fresh PuTTY log using `debix-console`.
+10. Boot card A, log in and repeat the Step 1.5 boot-source check. If root is not on the `SD` card, shut down, record **fail** and do not retry.
+11. Run the kernel and device-node checks. Look for a TPM on the ECSPI2 chip select used above and for `/dev/tpm0` and `/dev/tpmrm0`.
 
-   ```sh
-   sudo dmesg | grep -i tpm
-   ls -l /dev/tpm*
-   ```
+    ```sh
+    sudo dmesg | grep -i tpm
+    ls -l /dev/tpm*
+    ```
 
-9. If both TPM nodes exist, confirm the TPM's device path includes `30830000.spi` and ends at chip select 0. Use `tpm2_getcap` to query fixed properties through `/dev/tpmrm0`. Check `TPM2_PT_MANUFACTURER` for `IFX` (hex `0x49465800`, with a trailing NUL). [Kernel resource manager](../docs/03-measured-boot-sealing.md#37-prototype-findings)
+12. If both TPM nodes exist, confirm the TPM's device path includes `30830000.spi` and ends at chip select 0. Use `tpm2_getcap` to query fixed properties through `/dev/tpmrm0`. Check `TPM2_PT_MANUFACTURER` for `STM ` (hex `0x53544D20`, with a trailing space). [Kernel resource manager](../docs/03-measured-boot-sealing.md#37-prototype-findings)
 
-   ```sh
-   readlink -f /sys/class/tpm/tpm0/device
-   sudo env TPM2TOOLS_TCTI=device:/dev/tpmrm0 tpm2_getcap properties-fixed
-   ```
+    ```sh
+    readlink -f /sys/class/tpm/tpm0/device
+    sudo env TPM2TOOLS_TCTI=device:/dev/tpmrm0 tpm2_getcap properties-fixed
+    ```
 
-10. If `/dev/tpmrm0` is absent, capture the raw `spidev` enumeration below and compare the ECSPI2 link with Step 1. A link under `30830000.spi` for CS0 (the `.0` suffix) records that Linux exposes the bus and chip select. Check the TPM lines for a driver probe error. If CS0 is still assigned to `spidev` and the TPM driver has not probed, record **blocked** pending the DEBIX devicetree overlay. The overlay must replace the CS0 `spidev` child with the SPI TPM child, and the kernel must support `tpm_tis_spi` (`CONFIG_TCG_TIS_SPI`). Once the DEBIX overlay is available under `cc/`, enable it on a card B build and rerun detection. The raw `spidev` listing alone cannot establish a TPM response. [DEBIX build status](../docs/GUIDE.md)
+13. If `/dev/tpmrm0` is absent, capture the raw `spidev` enumeration below and compare the ECSPI2 link with Step 1. A link under `30830000.spi` for CS0 (the `.0` suffix) records that Linux exposes the bus and chip select. Check the TPM lines for a driver probe error. If CS0 is still assigned to `spidev` and the TPM driver has not probed, record **blocked** pending the DEBIX devicetree overlay. The overlay must replace the CS0 `spidev` child with the SPI TPM child, and the kernel must support `tpm_tis_spi` (`CONFIG_TCG_TIS_SPI`). Once the DEBIX overlay is available under `cc/`, enable it on a card B build and rerun detection. The raw `spidev` listing alone cannot establish a TPM response. [DEBIX build status](../docs/GUIDE.md)
 
     ```sh
     ls -l /sys/class/spidev/ /dev/spidev*
     ```
 
-11. If the TPM binds on ECSPI2 and `tpm2_getcap` is missing, record **blocked** and save the kernel and device-node output. In either blocked case, keep the vendor boot image on card A as the baseline.
-12. Run `sudo poweroff` and wait for shutdown. Unplug PWR and the probe's USB cable before touching any wiring.
-13. Close PuTTY and save the detection log.
+14. If the TPM binds on ECSPI2 and `tpm2_getcap` is missing, record **blocked** and save the kernel and device-node output. In either blocked case, keep the vendor boot image on card A as the baseline.
+15. Run `sudo poweroff` and wait for shutdown. Unplug PWR and the probe's USB cable before touching any wiring.
+16. Close PuTTY and save the detection log.
 
-**Expected result:** The kernel reports a TPM 2.0 on ECSPI2, `/dev/tpm0` and `/dev/tpmrm0` exist, and `tpm2_getcap properties-fixed` returns manufacturer `IFX` through `/dev/tpmrm0`.
+**Expected result:** The kernel reports a TPM 2.0 on ECSPI2, `/dev/tpm0` and `/dev/tpmrm0` exist, and `tpm2_getcap properties-fixed` returns manufacturer `STM ` (`0x53544D20`) through `/dev/tpmrm0`.
 
 If the wiring check fails, leave the board unpowered. If the supply becomes unstable or anything heats abnormally, unplug power immediately. Otherwise, shut down normally on a driver probe error, a missing TPM node with no `spidev` binding to explain it, a different SPI controller or chip select, or a failed or unexpected manufacturer response. Save the available evidence, record **fail** and do not retry. For the blocked cases above, save the diagnostic output and stop with the blocker in Notes.
 
-- **Photo capture point:** Full wired bench showing housings A–E on J2, the 3.3 V breadboard, and ANAVI TPM 2.0 connections before power-on. Save as `step4-tpm-wiring.jpg`.
+- **Photo capture point:** Full wired bench showing housings A–E on J2, the 3.3 V breadboard, and TPM board connections before power-on. Save as `step4-tpm-wiring.jpg`.
 - **Log capture point:** PuTTY log showing boot, `dmesg` TPM lines, `/dev/tpm*`, and `tpm2_getcap properties-fixed` (or raw `spidev` probe output if overlay is pending). Save as `step4-tpm-detect.log`.
 
 ## Sign-off
