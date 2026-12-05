@@ -9,11 +9,13 @@ One entry per bench session, newest first: what was done, what went wrong and wh
   - ASUS TPM-SPI (Nuvoton NPCT750) has a reset line that needs an added pull-up, a datasheet under NDA, and no way to update its firmware off a PC.
 - **What the swap changes.** From ST's data brief DB5185:
   - The board's reset (pin 7) has a 10 kΩ pull-up to 3.3 V (R3) and a button to ground (BP1). Nothing from the DEBIX drives it, so DD2-17 holds as written.
-  - The chip speaks I²C or SPI. A jumper cap on board pins 15 and 17 selects SPI.
+  - The chip speaks I²C or SPI. Joining board pins 15 and 17 selects SPI.
   - Chip select 0 (board pin 24) is the default.
   - Linux will report the maker as `STM `, not `IFX`.
-  - The board's top pins are 2.54 mm male, so the #1919 sockets fit them directly. 3.3 V and GND need two F/M jumpers from the breadboard.
+  - The board's top pins are 2.54 mm male, so the #1919 sockets fit them directly.
   - The manual's new [TPM board section](README.md#the-tpm-board) has the pin map.
+- **Parts in hand.** The owner's parts list has everything in the manual's list except the TPM, including the Pixhawk 6X Mini set and its Debug Adapter for Step 5. The ANAVI pre-order never shipped. The two ST boards were ordered on 2026-12-04, and the manual's parts list now records what is in hand and what is ordered.
+- **No extra parts for the TPM board.** The board has a female socket underneath as well as its top pins. The M/M jumpers already in hand (#1957) go into that socket for 3.3 V, ground and the SPI select. The jumper cap and the two F/M jumpers the manual listed earlier the same day are dropped. A continuity check of those holes comes before power.
 - **Unchanged.** DD2-01 names an SPI TPM 2.0 module, not a part. The TPM commands P2 uses are standard TPM 2.0: PolicyPCR, PolicyNV on a bit-field index, PolicyAuthorize and salted, encrypted sessions. OI2-01, U-Boot driving the TPM on ECSPI2, is still the first thing the hardware has to show.
 
 ## 2026-11-09 (desk review, no bench work)
