@@ -9,7 +9,7 @@ Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (d
 | [1](#step-1-first-boot-with-the-serial-console) | First boot of the vendor image, with the serial console on the PC | Board, Debug Probe, card A | Started 2026-10-24; wiring and boot (1.4 to 1.6) not yet recorded |
 | 2 | USB recovery check and a read-only fuse read | Step 1, USB-A to USB-C cable, NXP `uuu` | Not written yet |
 | 3 | 3.3 V supply for the TPM, measured before the TPM goes on | Step 2, breadboard, regulator, meter | Not written yet |
-| 4 | Check that the TPM answers on ECSPI2 | Step 3, the TPM (due about 2026-11-13) | Waiting for the TPM |
+| 4 | Check that the TPM answers on ECSPI2 | Step 3, [the TPM board](#the-tpm-board) | Waiting for the TPM |
 | 5 | Pixhawk 6X console and read-only SWD | The Pixhawk (not bought) | Not started |
 
 ## Rules for every step
@@ -34,7 +34,9 @@ Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (d
 | USB-A to USB-C cable (Adafruit #4474) | 2 | PC to the DEBIX OTG port |
 | Breadboard (#3314), M/M jumpers (#1957), LD1117-3.3 (#2165), 2 × 10 µF electrolytic capacitors | 3 | |
 | Multimeter | 3 | |
-| ANAVI TPM 2.0 (Infineon SLB9672) | 4 | |
+| 2 × ST STPM4RasPIV21 TPM board (SC-KTPM-RASPIKJ1) | 4, later TC-07 | Read [the TPM board section](#the-tpm-board) first. The second board is TC-07's second TPM |
+| 2.54 mm jumper cap | 4 | Selects SPI on the TPM board. Only if the board comes without one |
+| 2 × 2.54 mm F/M jumper wires | 4 | 3.3 V and GND from the breadboard to the TPM board's pins |
 | Masking tape and a pen | 1, 3 | To flag each wire with its J2 pin number |
 | Phone camera | All | |
 
@@ -93,6 +95,29 @@ Working with them:
 1. Peel one pair off the ribbon for each housing.
 2. Push the housing straight down until it seats fully. Pull it off by the housing, never by the wires.
 3. Flag both wires near their 2.54 mm ends with masking tape, and write each wire's J2 pin number on its flag.
+
+## The TPM board
+
+The TPM is ST's STPM4RasPIV21 board, order code SC-KTPM-RASPIKJ1. It carries an ST33KTPM2X32DKJ1: TPM 2.0 library 1.59, firmware 9.512. It replaced the ANAVI TPM 2.0 on 2026-12-04 ([bench log](log.md)).
+
+The board is made to stack on a Raspberry Pi. It has a 26-pin female socket underneath and the same 26 pins as 2.54 mm male pins on top, each labelled on the silk (`VPS`, `RST`, `MO`, `MI`, `CK`, `CS0` and so on). Its pin numbers are the Raspberry Pi header's, with pin 1 at `VPS`. It doesn't plug into the DEBIX: wires from J2 and the breadboard go onto its top pins. The #1919 sockets from housings D and E fit those pins directly.
+
+| Board pin | Silk | Signal | Connects to |
+|---|---|---|---|
+| 1 | `VPS` | 3.3 V supply | Breadboard 3.3 V rail, through an F/M jumper |
+| 6 | `GND` | Ground | Breadboard ground rail, through an F/M jumper |
+| 24 | `CS0` | Chip select 0 | Socket **22** (J2 pin 22, `ECSPI2_SS0`) |
+| 19 | `MO` | MOSI | Socket **24** (J2 pin 24, `ECSPI2_MOSI`) |
+| 21 | `MI` | MISO | Socket **26** (J2 pin 26, `ECSPI2_MISO`) |
+| 23 | `CK` | Clock | Socket **28** (J2 pin 28, `ECSPI2_SCLK`) |
+| 15 and 17 | I2C/SPI selector | Bus select and 3.3 V | A jumper cap across the two: selects SPI |
+| 7 | `RST` | TPM reset | Nothing: the board pulls it up |
+| 22, 12, 3, 5 | `IRQ`, `PP`, `SDA`, `SCL` | Interrupt, physical presence, I²C | Nothing |
+
+- **Reset stays on the board's pull-up (DD2-17).** Pin 7 has a 10 kΩ resistor to 3.3 V (R3) and the board's reset button to ground (BP1). Nothing from the DEBIX connects to it. The button resets the TPM alone and clears its PCRs, so don't press it during a run.
+- **Select SPI before power goes on.** The ST33KTPM speaks I²C or SPI, and pin 15 picks: high selects SPI. A jumper cap across pins 15 and 17 (3.3 V) holds it high. Nothing else on the board sets pin 15.
+- **Chip select 0 is the default** (solder bridge SB2), so wire `CS0`, never `CS1`.
+- **Linux names the maker `STM `**: `TPM2_PT_MANUFACTURER` reads `0x53544D20`, ending in a space. An Infineon TPM would read `IFX`.
 
 ## Step 1: First boot with the serial console
 
@@ -203,4 +228,5 @@ Each step will be written in this format before it is run: recovery check and fu
 - [DEBIX GPIO manual](https://debix.io/Software/blog_info/id/60.html), for J2 functions.
 - [DEBIX OS images](https://debix.io/Software/downloadn.html), read on 2026-10-24: image name, MD5 and default login.
 - [Adafruit #1919](https://www.adafruit.com/product/1919): each 2.0 mm housing holds two wires.
+- [ST data brief DB5185 Rev 3, STPM4RasPIV21](https://www.st.com/resource/en/data_brief/stpm4raspiv21.pdf): pin list (§1.2), I²C/SPI selection (§1.5), chip-select bridges (§1.6), the schematic with the reset pull-up R3 and button BP1 (Figure 14), and order codes (§5).
 - [Raspberry Pi Debug Probe documentation](https://www.raspberrypi.com/documentation/microcontrollers/debug-probe.html): U and D ports; orange = TX/SC (output from the probe), black = GND, yellow = RX/SD.
