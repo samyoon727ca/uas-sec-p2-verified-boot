@@ -10,7 +10,7 @@ Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (d
 | 2 | USB recovery check and a read-only fuse read | Step 1, USB-A to USB-C cable, NXP `uuu` | Not written yet |
 | 3 | 3.3 V supply for the TPM, measured before the TPM goes on | Step 2, breadboard, regulator, meter | Not written yet |
 | 4 | Check that the TPM answers on ECSPI2 | Step 3, [the TPM board](#the-tpm-board) | Waiting for the TPM |
-| 5 | Pixhawk 6X console and read-only SWD | The Pixhawk (not bought) | Not started |
+| 5 | Pixhawk 6X console and read-only SWD | The Pixhawk 6X Mini set and its Debug Adapter | Not started |
 
 ## Rules for every step
 
@@ -24,21 +24,23 @@ Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (d
 
 ## What you need
 
-| Part | Used in | Notes |
-|---|---|---|
-| DEBIX Model A, 2 GB (OKdo EMB-iMX8MP-02) | All | |
-| Raspberry Pi Debug Probe (Adafruit #5699) | 1, 5 | Use its USB cable and its JST-to-male lead (the one with male pins) |
-| 2.54 to 2.0 mm F/F jumpers (Adafruit #1919) | 1, 3 | Read [the jumper section](#the-254-to-20-mm-jumpers) first |
-| Raspberry Pi 5.1 V 3 A USB-C supply (Adafruit #4298) | All | Powers the DEBIX |
-| 2 × 32 GB microSD, marked A and B | 1 (A), later (B) | Write on the card with a fine marker; tape can jam the slot |
-| USB-A to USB-C cable (Adafruit #4474) | 2 | PC to the DEBIX OTG port |
-| Breadboard (#3314), M/M jumpers (#1957), LD1117-3.3 (#2165), 2 × 10 µF electrolytic capacitors | 3 | |
-| Multimeter | 3 | |
-| 2 × ST STPM4RasPIV21 TPM board (SC-KTPM-RASPIKJ1) | 4, later TC-07 | Read [the TPM board section](#the-tpm-board) first. The second board is TC-07's second TPM |
-| 2.54 mm jumper cap | 4 | Selects SPI on the TPM board. Only if the board comes without one |
-| 2 × 2.54 mm F/M jumper wires | 4 | 3.3 V and GND from the breadboard to the TPM board's pins |
-| Masking tape and a pen | 1, 3 | To flag each wire with its J2 pin number |
-| Phone camera | All | |
+Status is as of 2026-12-04, from the owner's parts list.
+
+| Part | Used in | Status | Notes |
+|---|---|---|---|
+| DEBIX Model A, 2 GB (OKdo EMB-iMX8MP-02) | All | Have | |
+| Raspberry Pi Debug Probe (Adafruit #5699) | 1, 5 | Have | Use its USB cable and its JST-to-male lead (the one with male pins) |
+| 2.54 to 2.0 mm F/F jumpers (Adafruit #1919) | 1, 3, 4 | Have | Read [the jumper section](#the-254-to-20-mm-jumpers) first |
+| Raspberry Pi 5.1 V 3 A USB-C supply (Adafruit #4298) | All | Have | Powers the DEBIX |
+| 2 × 32 GB microSD, marked A and B | 1 (A), later (B) | Have | Write on the card with a fine marker; tape can jam the slot |
+| 2 × USB-A to USB-C cable (Adafruit #4474) | 2, 5 | Have | One for the DEBIX OTG port, one for the Pixhawk's USB |
+| Breadboard (#3314), M/M jumpers (#1957), LD1117-3.3 (#2165), 2 × 10 µF electrolytic capacitors | 3, 4 | Have | The M/M jumpers also bring power to the TPM board ([the TPM board section](#the-tpm-board)) |
+| Multimeter | 3, 4 | Have | |
+| 2 × ST STPM4RasPIV21 TPM board (SC-KTPM-RASPIKJ1) | 4, later TC-07 | Ordered 2026-12-04 | Read [the TPM board section](#the-tpm-board) first. The second board is TC-07's second TPM |
+| Pixhawk 6X Mini set (Holybro) | 5 | Have | |
+| Pixhawk Debug Adapter (Holybro) | 5 | Have | Its 10-pin cable fits the FMU Debug port |
+| Masking tape and a pen | 1, 3 | | To flag each wire with its J2 pin number |
+| Phone camera | All | Have | |
 
 PC software: [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/) and [balenaEtcher](https://etcher.balena.io/) for Step 1. NXP `uuu` 1.5.243 comes in Step 2.
 
@@ -100,22 +102,23 @@ Working with them:
 
 The TPM is ST's STPM4RasPIV21 board, order code SC-KTPM-RASPIKJ1. It carries an ST33KTPM2X32DKJ1: TPM 2.0 library 1.59, firmware 9.512. It replaced the ANAVI TPM 2.0 on 2026-12-04 ([bench log](log.md)).
 
-The board is made to stack on a Raspberry Pi. It has a 26-pin female socket underneath and the same 26 pins as 2.54 mm male pins on top, each labelled on the silk (`VPS`, `RST`, `MO`, `MI`, `CK`, `CS0` and so on). Its pin numbers are the Raspberry Pi header's, with pin 1 at `VPS`. It doesn't plug into the DEBIX: wires from J2 and the breadboard go onto its top pins. The #1919 sockets from housings D and E fit those pins directly.
+The board is made to stack on a Raspberry Pi. It has a 26-pin female socket underneath and the same 26 pins as 2.54 mm male pins on top, each labelled on the silk (`VPS`, `RST`, `MO`, `MI`, `CK`, `CS0` and so on). Its pin numbers are the Raspberry Pi header's, with pin 1 at `VPS`. It doesn't plug into the DEBIX. The four SPI wires go on its top pins, where the #1919 sockets from housings D and E fit directly. Power and the SPI select go into the socket underneath, with #1957 M/M jumpers. Each socket hole sits under the top pin with the same number.
 
 | Board pin | Silk | Signal | Connects to |
 |---|---|---|---|
-| 1 | `VPS` | 3.3 V supply | Breadboard 3.3 V rail, through an F/M jumper |
-| 6 | `GND` | Ground | Breadboard ground rail, through an F/M jumper |
+| 1 | `VPS` | 3.3 V supply | Breadboard 3.3 V rail: an M/M jumper into the socket hole under pin 1 |
+| 6 | `GND` | Ground | Breadboard ground rail: an M/M jumper into the socket hole under pin 6 |
 | 24 | `CS0` | Chip select 0 | Socket **22** (J2 pin 22, `ECSPI2_SS0`) |
 | 19 | `MO` | MOSI | Socket **24** (J2 pin 24, `ECSPI2_MOSI`) |
 | 21 | `MI` | MISO | Socket **26** (J2 pin 26, `ECSPI2_MISO`) |
 | 23 | `CK` | Clock | Socket **28** (J2 pin 28, `ECSPI2_SCLK`) |
-| 15 and 17 | I2C/SPI selector | Bus select and 3.3 V | A jumper cap across the two: selects SPI |
+| 15 and 17 | I2C/SPI selector | Bus select and 3.3 V | Joined, which selects SPI: one M/M jumper between their socket holes, or a jumper cap across the top pins |
 | 7 | `RST` | TPM reset | Nothing: the board pulls it up |
 | 22, 12, 3, 5 | `IRQ`, `PP`, `SDA`, `SCL` | Interrupt, physical presence, I²C | Nothing |
 
 - **Reset stays on the board's pull-up (DD2-17).** Pin 7 has a 10 kΩ resistor to 3.3 V (R3) and the board's reset button to ground (BP1). Nothing from the DEBIX connects to it. The button resets the TPM alone and clears its PCRs, so don't press it during a run.
-- **Select SPI before power goes on.** The ST33KTPM speaks I²C or SPI, and pin 15 picks: high selects SPI. A jumper cap across pins 15 and 17 (3.3 V) holds it high. Nothing else on the board sets pin 15.
+- **Select SPI before power goes on.** The ST33KTPM speaks I²C or SPI, and pin 15 picks: high selects SPI. Joining pin 15 to pin 17 (3.3 V) holds it high. Use a short M/M jumper between their socket holes, or a jumper cap across the top pins if the board arrives with one. Nothing else on the board sets pin 15.
+- **Check the socket holes before power.** With the meter on continuity, the 3.3 V hole must beep to the `VPS` pin, the ground hole to a `GND` pin, and the two select holes to pins 15 and 17.
 - **Chip select 0 is the default** (solder bridge SB2), so wire `CS0`, never `CS1`.
 - **Linux names the maker `STM `**: `TPM2_PT_MANUFACTURER` reads `0x53544D20`, ending in a space. An Infineon TPM would read `IFX`.
 
