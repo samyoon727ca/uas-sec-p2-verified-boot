@@ -2,6 +2,20 @@
 
 One entry per bench session, newest first: what was done, what went wrong and what changed in the [manual](README.md). Raw photos and console logs stay in the owner's session folder; the ones the repo needs are copied into `img/` (resized, metadata stripped) or `evidence/`.
 
+## 2026-12-04 (desk review, no bench work)
+
+- **TPM replaced.** The ANAVI TPM 2.0 (Infineon SLB9672) isn't available to this bench, and the LetsTrust TPM is sold out. The bench now uses two ST STPM4RasPIV21 boards, order code SC-KTPM-RASPIKJ1, each with an ST33KTPM2X32DKJ1 (TPM 2.0 library 1.59, firmware 9.512). The second is TC-07's second TPM. Two other options were ruled out:
+  - Infineon's SLB 9672 PC evaluation board (TPM9672FW1523PCEBTOBO1) has the ANAVI's chip, but its connector is 1.27 mm pitch, which needs soldering, and its reset line has no pull-up.
+  - ASUS TPM-SPI (Nuvoton NPCT750) has a reset line that needs an added pull-up, a datasheet under NDA, and no way to update its firmware off a PC.
+- **What the swap changes.** From ST's data brief DB5185:
+  - The board's reset (pin 7) has a 10 kΩ pull-up to 3.3 V (R3) and a button to ground (BP1). Nothing from the DEBIX drives it, so DD2-17 holds as written.
+  - The chip speaks I²C or SPI. A jumper cap on board pins 15 and 17 selects SPI.
+  - Chip select 0 (board pin 24) is the default.
+  - Linux will report the maker as `STM `, not `IFX`.
+  - The board's top pins are 2.54 mm male, so the #1919 sockets fit them directly. 3.3 V and GND need two F/M jumpers from the breadboard.
+  - The manual's new [TPM board section](README.md#the-tpm-board) has the pin map.
+- **Unchanged.** DD2-01 names an SPI TPM 2.0 module, not a part. The TPM commands P2 uses are standard TPM 2.0: PolicyPCR, PolicyNV on a bit-field index, PolicyAuthorize and salted, encrypted sessions. OI2-01, U-Boot driving the TPM on ECSPI2, is still the first thing the hardware has to show.
+
 ## 2026-11-09 (desk review, no bench work)
 
 Read the 2026-10-24 session folder: two board photos (top and underside), two Device Manager screenshots and one of the DEBIX images page. It holds no PuTTY log and no wiring photo, so Step 1.4 onward (wiring, boot, login) is not recorded as run.
