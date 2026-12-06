@@ -2,16 +2,16 @@
 
 This manual walks through P2's hardware work on the companion computer, a DEBIX Model A with an SPI TPM 2.0, one step at a time. Each step is written before it is run and corrected afterwards, so it matches what actually worked on the bench. The [bench log](log.md) records when each step ran and what went wrong.
 
-Follow the [Steps 1–4 bring-up checklist](bringup-checklist.md) for the current procedure, evidence captures and sign-off.
+Follow the [Steps 1–4 bring-up checklist](bringup-checklist.md) for the current procedure, evidence captures and sign-off. Where the checklist's Step 1 differs from Step 1 below, follow the checklist: it records **blocked** if SW1 is fitted (1.3.4) and adds a boot-source check (1.5.6).
 
 Nothing in Steps 1 to 4 changes the board permanently. The fuse steps that do (docs/02 §2.7, OI2-02) are not in this manual.
 
-| Step | What it does | Needs | Status at the 2026-12-04 desk review |
+| Step | What it does | Needs | Status |
 |---|---|---|---|
 | [1](#step-1-first-boot-with-the-serial-console) | First boot of the vendor image, with the serial console on the PC | Board, Debug Probe, card A | Started 2026-10-24; wiring and boot (1.4 to 1.6) not yet recorded |
-| 2 | USB recovery check and a read-only fuse read | Step 1, USB-A to USB-C cable, NXP `uuu` | Not written yet |
-| 3 | 3.3 V supply for the TPM, measured before the TPM goes on | Step 2, breadboard, regulator, meter | Not written yet |
-| 4 | Check that the TPM answers on ECSPI2 | Step 3, [the TPM board](#the-tpm-board) | Waiting for the TPM |
+| [2](bringup-checklist.md#step-2-usb-recovery-check-uuu-and-read-only-fuse-read) | USB recovery check and a read-only fuse read | Step 1, USB-A to USB-C cable, NXP `uuu` | Written in the checklist; not yet run |
+| [3](bringup-checklist.md#step-3-33-v-breadboard-regulator-for-the-tpm-measured-unattached) | 3.3 V supply for the TPM, measured before the TPM goes on | Step 2, breadboard, regulator, meter | Written in the checklist; not yet run |
+| [4](bringup-checklist.md#step-4-wire-the-st-tpm-board-st33ktpm-to-ecspi2-and-verify-response) | Check that the TPM answers on ECSPI2 | Step 3, [the TPM board](#the-tpm-board) | Written in the checklist; waiting for the TPM |
 | 5 | Pixhawk 6X console and read-only SWD | The Pixhawk 6X Mini set and its Debug Adapter | Not started |
 
 ## Rules for every step
