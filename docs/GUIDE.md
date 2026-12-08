@@ -97,7 +97,7 @@ python -m pip install --require-hashes -r requirements-spsdk.txt
 P2_REQUIRE_SPSDK=1 python -m unittest discover -s tests -p test_fuse_preflight_spsdk.py -v
 ```
 
-**VE-07 emulated run.** Use Ubuntu 24.04 on a 64-bit x86 host, with network access and `sudo` for the pinned package installer. The harness uses QEMU and swtpm and generates its signing keys for the run. CI uses the same commands with `$RUNNER_TEMP/ve07-ci` as the output directory, scans it for private key material and uploads it. `cc/emu/install-host-packages.sh:17` · [VE-07 instructions](../tests/ve07/README.md#run) · [VE-07 workflow](../.github/workflows/ve07-emu.yml)
+**VE-07 emulated run.** Use Ubuntu 24.04 on a 64-bit x86 host, with network access and `sudo` for the pinned package installer. The harness uses QEMU and swtpm and generates its signing keys for the run. CI uses the same commands with `$RUNNER_TEMP/ve07-ci` as the output directory, scans it for private key material and uploads it. `cc/emu/install-host-packages.sh:23` · [VE-07 instructions](../tests/ve07/README.md#run) · [VE-07 workflow](../.github/workflows/ve07-emu.yml)
 
 ```sh
 cc/emu/install-host-packages.sh

@@ -5,6 +5,12 @@
 #   cc/emu/install-host-packages.sh [list]
 # Uses only the snapshot source, so the runner's own mirrors are not consulted.
 # apt verifies the snapshot's signed Release file and each package's SHA-256.
+# The snapshot is pinned above 1000 (and the host's own apt preferences are not
+# read), so when the runner image already holds a newer build of a dependency
+# that a listed package needs at an exact version (e.g. libssl3t64 for
+# libssl-dev, binutils-common for binutils-aarch64-linux-gnu, libuuid1 for
+# uuid-dev), apt moves it back to the snapshot's build instead of stopping with
+# "held broken packages". apt only changes what this install needs.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 LIST=${1:-$HERE/host-packages.txt}
@@ -22,7 +28,15 @@ Components: main universe
 Architectures: amd64
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 SOURCES
-APT=(-o "Dir::Etc::SourceList=/dev/null" -o "Dir::Etc::SourceParts=$SRC" -o "APT::Get::List-Cleanup=false")
+mkdir "$SRC/preferences.d"
+cat > "$SRC/preferences.d/p2-snapshot.pref" <<PREFS
+Package: *
+Pin: origin "snapshot.ubuntu.com"
+Pin-Priority: 1001
+PREFS
+APT=(-o "Dir::Etc::SourceList=/dev/null" -o "Dir::Etc::SourceParts=$SRC"
+     -o "Dir::Etc::Preferences=/dev/null" -o "Dir::Etc::PreferencesParts=$SRC/preferences.d"
+     -o "APT::Get::List-Cleanup=false")
 SUDO=$([[ $(id -u) -eq 0 ]] && echo "" || echo sudo)
 
 $SUDO apt-get "${APT[@]}" update -qq
