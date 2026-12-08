@@ -40,7 +40,7 @@ tests/ve07/boot_cases.py                                              ▼
   ─► console logs + summary.json/summary.md ─► CI artifact ─► evidence/ve07-ci/
 ```
 
-- `cc/build.sh` checks the U-Boot and guest downloads against their pinned SHA-256 hashes. It builds six U-Boot variants and five versions of the unseal agent, including test and control builds. It checks configurations against their fragments where supplied and applies a fixed boot-loader policy to the hardened and TC-06 builds. `cc/build.sh:29`, `cc/build.sh:64`, `cc/build.sh:79`, `cc/build.sh:89`, `cc/build.sh:107`, `cc/uboot/check_config.py:92`
+- `cc/build.sh` checks the U-Boot and guest downloads against their pinned SHA-256 hashes. It builds six U-Boot variants and five versions of the unseal agent, including test and control builds. It checks configurations against their fragments where supplied and applies a fixed boot-loader policy to the hardened and TC-06 builds. `cc/fetch.sh:7`, `cc/build.sh:43`, `cc/build.sh:58`, `cc/build.sh:68`, `cc/build.sh:86`, `cc/uboot/check_config.py:92`
 - `tests/ve07/boot_cases.py` generates per-run signing keys and signs the FIT. It predicts the PCRs with `tools/predict_pcrs.py`, sets up the TPM and seals the test keys through `tests/ve07/provision.py`, and signs the release policy through `tools/approve_policy.py`. It boots each case and writes the evidence. [VE-07 harness](../tests/ve07/README.md) · [VE-07 workflow](../.github/workflows/ve07-emu.yml)
 - `cc/initramfs/init` prints the measurements and calls `p2-unseal` when the CC data disk is present. The agent checks the measurements, the minimum release epoch stored in the TPM, and the signed policy before unsealing in a session that protects the response with encryption. It then adds a fixed event to each policy PCR (the *cap*) so the approved measurements are no longer present. If the cap fails, it removes any released key files it wrote. `cc/initramfs/init:12`, `cc/initramfs/init:20`, `cc/initramfs/p2-unseal.c:165`, `cc/initramfs/p2-unseal.c:297`, `cc/initramfs/p2-unseal.c:398`
 
@@ -58,9 +58,9 @@ tests/ve07/boot_cases.py                                              ▼
 | `docs/01-scope-and-trace.md` to `docs/06-verification.md` | The design, in six parts: scope and trace, CC boot chain, measured boot and sealing, FC secure boot, key management, verification. Design decisions are numbered `DD2-##` and open items `OI2-##` |
 | `docs/model-fix-options.md` | Candidate fixes for audit findings A-01 and A-02, as TLC checks them; owner decision pending |
 | `docs/references.md` | Every external source and tool, with the version pinned |
-| `data/` | Child requirements, trace and test cases (CSV); `data/p1/` is the pinned P1 snapshot |
+| `data/` | Child requirements, trace and test cases (CSV); `data/p1/` is the pinned P1 snapshot; `data/uboot-advisories.csv` is the U-Boot advisory register |
 | `cc/build.sh` | Builds everything the emulated chain needs into `build/` |
-| `cc/uboot/` | U-Boot pin, P2 config fragments, control and TC-06 variants, and the configuration checker |
+| `cc/uboot/` | U-Boot pin, P2 config fragments, control and TC-06 variants, the configuration checker, and the Kconfig-only `.config` script for the advisory check |
 | `cc/fit/cc.its` | FIT source: kernel, initramfs, devicetree under one signed configuration |
 | `cc/initramfs/` | Initial boot script and the C unseal agent |
 | `cc/emu/` | Host and guest package pins and their installer |
@@ -69,11 +69,11 @@ tests/ve07/boot_cases.py                                              ▼
 | `tests/ve08/` | VE-08 host harness and the C checker in `tests/ve08/host/` |
 | `tests/` | Unit tests for the tools and harness helpers, alongside integration harnesses |
 | `tests/model/` | Replays of the model's counterexamples on swtpm |
-| `tools/` | Trace validator, view renderer, evidence and secret checks, P1 snapshot check, PCR predictor, policy signer, fuse preflight |
+| `tools/` | Trace validator, view renderer, evidence and secret checks, P1 snapshot check, PCR predictor, policy signer, fuse preflight, U-Boot advisory check |
 | `model/` | TLA+ specs, TLC configs, the runner and the trace translator |
 | `evidence/` | One folder per CI run, `evidence/SHA256SUMS`, and a provenance table ([evidence/README.md](../evidence/README.md)) |
 | `bench/` | Bench manual, wiring images and bench log |
-| `.github/workflows/` | `validate`, `ve07-emu`, `ve08-host`, `model` |
+| `.github/workflows/` | `validate`, `ve07-emu`, `ve08-host`, `model`, `uboot-advisories` |
 
 ## Run it and test it
 
@@ -171,7 +171,7 @@ The hardware cases need a DEBIX board and a TPM module for VE-07 or a Pixhawk 6X
 - The hardware and FIT signatures use separate keys, so a FIT key can rotate with a new U-Boot image. Signing the configuration ties all images to a release. The verified U-Boot configuration uses a fixed raw storage slot for the FIT to avoid parsing a filesystem before checking its signature. An independent policy check covers required and forbidden U-Boot settings. [CC decisions](02-cc-boot-chain.md#26-design-decisions) · `cc/uboot/check_config.py:92`
 - The TPM release policy checks the release epoch because the pinned U-Boot lacks FIT anti-rollback. Older signed software can still boot. An MSS-approved policy lets a new release use the same sealed objects. The TPM stores the epoch as a bit field so the same policy can apply across devices. ECDSA P-256 is used for the policy signature because the pinned swtpm rejected RSA-3072. [Anti-rollback](02-cc-boot-chain.md#25-anti-rollback) · [Sealing decisions](03-measured-boot-sealing.md#38-design-decisions)
 - The design leaves the physical TPM reset pin on the module's pull-up to keep it out of software control. This makes a power cycle part of restoring approved measurements after a warm reboot. [CC decisions, DD2-17](02-cc-boot-chain.md#26-design-decisions)
-- `cc/build.sh` checks cached and fresh downloads against their pins and fixes the U-Boot build timestamp, which affects the version string measured into PCR 0. TLC is pinned to a nightly build that supports JSON traces at a stable URL. `cc/build.sh:29`, `cc/build.sh:53`, `cc/uboot/pin.txt` · [Measurements](03-measured-boot-sealing.md#31-measurements-sr-0101) · [TLC pin rationale](../model/README.md)
+- `cc/build.sh` checks cached and fresh downloads against their pins and fixes the U-Boot build timestamp, which affects the version string measured into PCR 0. TLC is pinned to a nightly build that supports JSON traces at a stable URL. `cc/fetch.sh:7`, `cc/build.sh:32`, `cc/uboot/pin.txt` · [Measurements](03-measured-boot-sealing.md#31-measurements-sr-0101) · [TLC pin rationale](../model/README.md)
 - CI generates development signing keys for each run and discards them. Hardware-run keys go in the ignored `keys/` directory. Evidence records hashes for generated key material. Each permanent fuse step requires the owner's go-ahead after preflight checks. `.gitignore` · [Dev-key rules](05-key-management.md#52-dev-key-rules) · [CC open items, OI2-02](02-cc-boot-chain.md#27-open-items)
 - Committed `ci` run folders are unchanged GitHub Actions artifacts. A negative case counts only if the positive control passed in the same run. [Evidence rules](06-verification.md#64-evidence-rules)
 
