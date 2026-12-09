@@ -111,6 +111,9 @@ def read_register(path: Path) -> tuple[list[dict], list[str]]:
         if None in row or any(v is None for v in row.values()):
             errors.append(f"{where}: wrong number of fields")
             continue
+        if any("\r" in value or "\n" in value for value in row.values()):
+            errors.append(f"{where}: advisory fields must fit on one physical line")
+            continue
         cve = row["cve_id"]
         if not CVE.match(cve):
             errors.append(f"{where}: cve_id {cve!r} is not CVE-YYYY-NNNN")

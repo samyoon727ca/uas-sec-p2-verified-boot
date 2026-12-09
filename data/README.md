@@ -58,6 +58,8 @@ One row per U-Boot advisory, with P2's recorded disposition against the pinned U
 | `p2_test` | The P2 test that exercises the advisory, empty until one exists |
 | `sources` | Primary-source URLs (fix commit, patch thread, CVE record), `;`-separated |
 
+Each advisory occupies one physical CSV line. This rule applies to quoted fields as well.
+
 For each row the tool finds a status:
 - `fixed` when `fix_commit` is an ancestor of the pin commit (`git merge-base --is-ancestor`);
 - otherwise, per build, `exposed` when every symbol of some alternative is set in its `.config` (`CONFIG_X=<value>`; `# CONFIG_X is not set` is not set), and `compiled-out` when none is.

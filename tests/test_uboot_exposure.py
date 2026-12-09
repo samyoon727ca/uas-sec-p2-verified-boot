@@ -234,6 +234,17 @@ class ExposureTest(unittest.TestCase):
         self.assertFails(report, "unexpected end of data")
         self.assertEqual(report.rows, [])
 
+    def test_quote_closed_on_next_row_cannot_hide_exposure(self):
+        fixed = self.row(fix_commit=self.commits["fix"], disposition="fixed", sources='"https://a')
+        exposed = self.row(cve_id="CVE-2026-0002", sources='https://b"')
+        lines = [",".join(ue.COLUMNS), ",".join(fixed.values()), ",".join(exposed.values())]
+        for newline in ("\n", "\r\n", "\r"):
+            with self.subTest(newline=newline):
+                self.csv.write_bytes(newline.join(lines).encode("utf-8"))
+                report = ue.check(self.csv, self.pin, self.uboot, CONFIGS)
+                self.assertFails(report, "advisory fields must fit on one physical line")
+                self.assertEqual(report.rows, [])
+
     def test_wrong_columns_fail(self):
         self.csv.write_text("cve_id,title\nCVE-2026-0001,x\n", encoding="utf-8")
         report = ue.check(self.csv, self.pin, self.uboot, CONFIGS)
