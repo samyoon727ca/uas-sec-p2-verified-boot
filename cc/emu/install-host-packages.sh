@@ -37,25 +37,45 @@ Pin-Priority: 1001
 PREFS
 APT=(-o "Dir::Etc::SourceList=/dev/null" -o "Dir::Etc::SourceParts=$SRC"
      -o "Dir::Etc::Preferences=/dev/null" -o "Dir::Etc::PreferencesParts=$SRC/preferences.d"
-     -o "APT::Get::List-Cleanup=false")
+     -o "APT::Get::List-Cleanup=false"
+     -o "Acquire::IndexTargets::deb::CNF::DefaultEnabled=false" -o "Acquire::Languages=none")
 SUDO=$([[ $(id -u) -eq 0 ]] && echo "" || echo sudo)
 
-# The snapshot service at times answers with a 5xx error or drops the
-# connection, and some files still fail after apt's own retries. The steps that
-# only download (the index update and fetching the .debs) are tried up to five
-# times; apt keeps the files that already arrived, so each attempt fetches only
-# what is still missing. The install itself runs once, so a dependency
-# conflict fails straight away.
+# The snapshot service at times answers a share of requests with a 5xx error,
+# or drops the connection, for hours. apt 2.8 retries a dropped connection but
+# not a 5xx, so each failed file fails the apt-get call. Two things limit this.
+# The update fetches only the Release and Packages files (the last two -o
+# options above). The runner's command-not-found metadata (CNF) and the
+# translations are not fetched: this install does not use them, and each extra
+# file is one more that can fail. The steps that only download (the index
+# update and fetching the .debs) are tried up to ten times, 30 s apart. apt
+# keeps the files that already arrived, so each attempt fetches only what is
+# still missing. The install itself runs once, so a dependency conflict fails
+# straight away.
 net() {
   local n
-  for n in 1 2 3 4 5; do
+  for n in 1 2 3 4 5 6 7 8 9 10; do
     "$@" && return 0
-    (( n == 5 )) || { echo "snapshot download failed (attempt $n of 5), retrying in $((n * 20)) s" >&2; sleep $((n * 20)); }
+    (( n == 10 )) || { echo "snapshot download failed (attempt $n of 10), retrying in 30 s" >&2; sleep 30; }
   done
   return 1
 }
 
-net $SUDO apt-get "${APT[@]}" update -qq --error-on=any
+# apt keeps a suite's lists only when its Release file and all its Packages
+# files arrived in the same attempt, and each attempt asks for every Release
+# file again. The update is done once all six Packages lists (three suites, two
+# components) are in place, even if this attempt failed to refresh a Release
+# file it already holds. The snapshot does not change, so that copy is current.
+update() {
+  local f n=0
+  $SUDO apt-get "${APT[@]}" update -qq --error-on=any && return 0
+  while read -r f; do
+    if [[ -e $f ]]; then n=$((n + 1)); fi
+  done < <(apt-get "${APT[@]}" indextargets --format '$(FILENAME)' 'Identifier: Packages')
+  (( n == 6 ))
+}
+
+net update
 want=()
 for line in "${PKGS[@]}"; do read -r name version <<< "$line"; want+=("$name=$version"); done
 INSTALL=(install -y -qq --no-install-recommends --allow-downgrades "${want[@]}")

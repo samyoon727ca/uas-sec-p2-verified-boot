@@ -17,7 +17,8 @@ permissions:
 jobs:
   exposure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # As verified-boot: a slow Ubuntu snapshot can hold the install step for many minutes.
+    timeout-minutes: 30
     steps:
       # Actions are pinned to full commit SHAs; the tag is noted for review.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
