@@ -41,6 +41,39 @@ Every child needs at least one row. Duplicate pairs are rejected.
 - every child requirement and every P1 requirement with evidence repo P2 is verified by at least one test case;
 - every P2 verification event has at least one hardware test case.
 
+## `uboot-advisories.csv`: U-Boot advisory register
+
+One row per U-Boot advisory, with P2's recorded disposition against the pinned U-Boot ([`cc/uboot/pin.txt`](../cc/uboot/pin.txt)). [`tools/uboot_exposure.py`](../tools/uboot_exposure.py) enforces these rules, not `validate_trace.py`. The `uboot-advisories` workflow runs it against a U-Boot clone and the `.config` of each build made by [`cc/uboot/exposure_configs.sh`](../cc/uboot/exposure_configs.sh): `qemu` (the hardened QEMU build) and `imx8mp` (the DEBIX defconfig with `p2.config`, an approximation until P2 builds a DEBIX boot loader).
+
+| Column | Rule |
+|---|---|
+| `cve_id` | Unique, `CVE-YYYY-NNNN` |
+| `title` | Short description of the bug |
+| `fix_commit` | Full 40-hex SHA of the upstream fix in `u-boot/u-boot`, which must exist in the clone. Empty if there is no fix |
+| `first_release` | First upstream tag that contains the fix (`v2026.04-rc4`) |
+| `affected_files` | Source files the bug is in, `;`-separated |
+| `kconfig_symbols` | What builds the affected code. `;` separates alternatives; `+` joins symbols that must all be set (`CONFIG_CMD_WGET+CONFIG_NET_LWIP`). Empty means the code is built unconditionally |
+| `disposition` | Empty, `fixed`, `compiled-out`, `accepted` or `proposed` (below) |
+| `rationale` | Why the disposition holds. Required for `accepted` and `proposed` |
+| `p2_test` | The P2 test that exercises the advisory, empty until one exists |
+| `sources` | Primary-source URLs (fix commit, patch thread, CVE record), `;`-separated |
+
+Each advisory occupies one physical CSV line. This rule applies to quoted fields as well.
+
+For each row the tool finds a status:
+- `fixed` when `fix_commit` is an ancestor of the pin commit (`git merge-base --is-ancestor`);
+- otherwise, per build, `exposed` when every symbol of some alternative is set in its `.config` (`CONFIG_X=<value>`; `# CONFIG_X is not set` is not set), and `compiled-out` when none is.
+
+The gate fails when:
+- a row is exposed in any build and `disposition` is empty;
+- `disposition` is `fixed` but the fix is not an ancestor of the pin;
+- `disposition` is `compiled-out` but some build is exposed (the claim is stale);
+- `disposition` is `accepted` or `proposed` and `rationale` is empty;
+- the file is malformed: wrong columns, an unterminated quoted field, a duplicate CVE, an unknown disposition, a malformed SHA or `CONFIG_` symbol, or a fix commit not found in the clone;
+- the check cannot be trusted: a `.config` that sets no `CONFIG_` symbol, or a shallow clone in which git reports a fix as not an ancestor (the history between the fix and the pin may simply be missing; use a full or blobless clone).
+
+`accepted` records the owner's decision to carry an exposed advisory. `proposed` is a disposition awaiting that decision: it passes with a warning and is listed in the job summary.
+
 ## Running locally
 
 ```sh

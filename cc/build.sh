@@ -24,32 +24,11 @@ JOBS=${JOBS:-$(nproc)}
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 mkdir -p "$OUT" "$DL"
 
-pin() { awk -v k="$1:" '$1 == k {print $2}' "$ROOT/cc/uboot/pin.txt"; }
-
-fetch() { # sha256 dest url [mirror...]
-  # The SHA-256 decides what is accepted; a URL is only a carrier. The URLs are
-  # tried in order, and the first that delivers the pinned bytes is used.
-  local sha=$1 dest=$2 url; shift 2
-  if [[ -f $dest ]] && echo "$sha  $dest" | sha256sum -c --status; then return; fi
-  for url in "$@"; do
-    if ! curl -sSfL --retry 3 --connect-timeout 20 -o "$dest.part" "$url"; then
-      echo "download failed: $url" >&2; rm -f "$dest.part"; continue
-    fi
-    if echo "$sha  $dest.part" | sha256sum -c --status; then
-      mv "$dest.part" "$dest"; echo "fetched $(basename "$dest") from $url"; return
-    fi
-    echo "SHA-256 mismatch for $url" >&2; rm -f "$dest.part"
-  done
-  echo "no source delivered $(basename "$dest") with SHA-256 $sha" >&2; exit 1
-}
+# pin, fetch (download checked against a pinned SHA-256) and fetch_uboot.
+. "$ROOT/cc/fetch.sh"
 
 # --- U-Boot -----------------------------------------------------------------
-UB_VER=$(pin version)
-UB_TAR=$DL/u-boot-$UB_VER.tar.bz2
-mapfile -t UB_URLS < <(pin url; pin mirror)
-fetch "$(pin sha256)" "$UB_TAR" "${UB_URLS[@]}"
-SRC=$OUT/src/u-boot-$UB_VER
-rm -rf "$SRC" && mkdir -p "$OUT/src" && tar -xjf "$UB_TAR" -C "$OUT/src"
+fetch_uboot "$OUT"   # sets SRC=$OUT/src/u-boot-<version>
 export SOURCE_DATE_EPOCH=$(pin source_date_epoch)
 
 P2=("$ROOT/cc/uboot/p2.config" "$ROOT/cc/uboot/qemu.config")

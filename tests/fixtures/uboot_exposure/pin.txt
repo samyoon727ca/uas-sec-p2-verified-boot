@@ -1,0 +1,9 @@
+# Fixture in the format of cc/uboot/pin.txt, for tests/test_uboot_exposure.py.
+# Only the commit: line is read; the other keys are there to be skipped.
+version: 2026.07
+url: https://example.invalid/u-boot-2026.07.tar.bz2
+sha256: 78e8bfc382fe388f9b55aa1daf8c563522a037779b5d4c349d1415e381f1243e
+mirror: https://example.invalid/mirror/u-boot-2026.07.tar.bz2
+# commit: 0000000000000000000000000000000000000000 (a comment, not the pin)
+commit: ece349ade2973e220f524ce59e59711cc919263f
+source_date_epoch: 1783381843
