@@ -67,7 +67,8 @@ The gate fails when:
 - `disposition` is `fixed` but the fix is not an ancestor of the pin;
 - `disposition` is `compiled-out` but some build is exposed (the claim is stale);
 - `disposition` is `accepted` or `proposed` and `rationale` is empty;
-- the file is malformed: wrong columns, a duplicate CVE, an unknown disposition, a malformed SHA or `CONFIG_` symbol, or a fix commit not found in the clone.
+- the file is malformed: wrong columns, an unterminated quoted field, a duplicate CVE, an unknown disposition, a malformed SHA or `CONFIG_` symbol, or a fix commit not found in the clone;
+- the check cannot be trusted: a `.config` that sets no `CONFIG_` symbol, or a shallow clone in which git reports a fix as not an ancestor (the history between the fix and the pin may simply be missing; use a full or blobless clone).
 
 `accepted` records the owner's decision to carry an exposed advisory. `proposed` is a disposition awaiting that decision: it passes with a warning and is listed in the job summary.
 

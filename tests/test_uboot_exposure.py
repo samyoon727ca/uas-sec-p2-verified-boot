@@ -3,7 +3,7 @@
 A throwaway git repository in a temp dir stands in for the U-Boot clone, so the
 real `git merge-base --is-ancestor` runs and no network is needed:
 
-    base -- fix -- pin        (main)
+    base -- fix -- pin        (main; branch fixtip is at fix)
        \\
         side                  (a fix that is not an ancestor of the pin)
 
@@ -57,6 +57,7 @@ class ExposureTest(unittest.TestCase):
         git(cls.uboot, "checkout", "-q", "-b", "side", commits["base"])
         git(cls.uboot, "commit", "-q", "--allow-empty", "-m", "side")
         commits["side"] = git(cls.uboot, "rev-parse", "HEAD")
+        git(cls.uboot, "branch", "-q", "fixtip", commits["fix"])   # a tip for the shallow clone to take
         cls.commits = commits
 
     @classmethod
@@ -169,6 +170,35 @@ class ExposureTest(unittest.TestCase):
         self.assertFails(report, f"fix commit {MISSING} not found in the U-Boot clone")
         self.assertEqual(self.status(report), {"qemu": "unknown", "board": "unknown"})
 
+    def test_shallow_clone_cannot_say_not_an_ancestor(self):
+        # Every branch tip at depth 1: the pin and the fix are both present, but
+        # the pin is a shallow boundary, so git sees no path from it to the fix.
+        shallow = self.dir / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-single-branch",
+                        self.uboot.as_uri(), str(shallow)], env=GIT_ENV, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "true")
+        for name in ("fix", "pin"):
+            git(shallow, "cat-file", "-e", f"{self.commits[name]}^{{commit}}")
+        ancestry = subprocess.run(["git", "-C", str(shallow), "merge-base", "--is-ancestor",
+                                   self.commits["fix"], self.commits["pin"]], env=GIT_ENV)
+        self.assertEqual(ancestry.returncode, 1)   # git's own answer here is wrong
+
+        # Neither a stale-fixed failure nor a compiled-out pass may stand in for "unknown".
+        for disposition, symbols in (("fixed", "CONFIG_FIT_SIGNATURE"), ("", "CONFIG_FIT_CIPHER")):
+            with self.subTest(disposition=disposition):
+                self.run_check(self.row(fix_commit=self.commits["fix"], kconfig_symbols=symbols,
+                                        disposition=disposition))
+                report = ue.check(self.csv, self.pin, shallow, CONFIGS)
+                self.assertFails(report, "the U-Boot clone is shallow, so git cannot tell whether")
+                self.assertEqual(self.status(report), {"qemu": "unknown", "board": "unknown"})
+
+        # A positive answer is still sound in a shallow clone.
+        self.run_check(self.row(fix_commit=self.commits["pin"], disposition="fixed"))
+        report = ue.check(self.csv, self.pin, shallow, CONFIGS)
+        self.assertEqual(report.errors, [])
+        self.assertEqual(self.status(report), {"qemu": "fixed", "board": "fixed"})
+
     def test_missing_pin_commit_fails(self):
         self.pin.write_text(f"commit: {MISSING}\n", encoding="utf-8")
         self.assertFails(self.run_check(self.row(disposition="accepted", rationale="r")), "pin commit")
@@ -190,6 +220,20 @@ class ExposureTest(unittest.TestCase):
                 self.assertFails(report, fragment.strip())
                 self.assertEqual(report.rows, [])
 
+    def test_unterminated_quote_cannot_hide_the_rows_after_it(self):
+        # A fixed row whose sources field opens a quote it never closes, then an
+        # exposed row with no disposition. Read loosely, the second row would
+        # become part of the first row's sources and the gate would pass.
+        header = ",".join(ue.COLUMNS)
+        fixed = f'CVE-2026-0001,fixed one,{self.commits["fix"]},,,CONFIG_FIT_SIGNATURE,fixed,,,"https://example.invalid/a'
+        exposed = f'CVE-2026-0002,exposed one,{self.commits["side"]},,,CONFIG_FIT_SIGNATURE,,,,https://example.invalid/b'
+        self.csv.write_text("\n".join([header, fixed.replace(',"https', ',https'), exposed, ""]), encoding="utf-8")
+        self.assertFails(ue.check(self.csv, self.pin, self.uboot, CONFIGS), "CVE-2026-0002: exposed in qemu")
+        self.csv.write_text("\n".join([header, fixed, exposed, ""]), encoding="utf-8")
+        report = ue.check(self.csv, self.pin, self.uboot, CONFIGS)
+        self.assertFails(report, "unexpected end of data")
+        self.assertEqual(report.rows, [])
+
     def test_wrong_columns_fail(self):
         self.csv.write_text("cve_id,title\nCVE-2026-0001,x\n", encoding="utf-8")
         report = ue.check(self.csv, self.pin, self.uboot, CONFIGS)
@@ -201,6 +245,22 @@ class ExposureTest(unittest.TestCase):
                                   ([f"x={self.dir / 'none.config'}"], "not found")):
             with self.subTest(configs=configs):
                 self.assertFails(self.run_check(self.row(), configs=configs), fragment)
+
+    def test_a_config_that_sets_nothing_is_rejected(self):
+        # The board fixture is a valid .config with "# CONFIG_FIT_SIGNATURE is not set": compiled-out holds.
+        row = self.row(fix_commit=self.commits["side"], disposition="compiled-out")
+        board = f"board={FIXTURES / 'board.config'}"
+        self.assertEqual(self.run_check(row, configs=[board]).errors, [])
+        # Files that set no CONFIG_ symbol would read as compiled-out for every row.
+        for name, text in (("empty", ""), ("license", "Permission is hereby granted, free of charge\n"),
+                           ("unset-only", "#\n# Automatically generated file; DO NOT EDIT.\n#\n"
+                                          "# CONFIG_FIT_SIGNATURE is not set\n")):
+            with self.subTest(config=name):
+                path = self.dir / f"{name}.config"
+                path.write_text(text, encoding="utf-8")
+                report = self.run_check(row, configs=[board, f"{name}={path}"])
+                self.assertFails(report, f"--config {name}: {path} sets no CONFIG_ symbol")
+                self.assertEqual(report.rows, [])
 
     def test_not_a_git_repository_fails(self):
         report = ue.check(self.csv, self.pin, self.dir, CONFIGS)
@@ -238,8 +298,18 @@ class ExposureTest(unittest.TestCase):
         self.assertEqual(summary.read_text(encoding="utf-8"), copy.read_text(encoding="utf-8"))
         self.assertIn("Result: **fail**", copy.read_text(encoding="utf-8"))
 
+    def test_pin_file_parses(self):
+        self.assertEqual(ue.read_pin(FIXTURES / "pin.txt"), "ece349ade2973e220f524ce59e59711cc919263f")
+        for text, fragment in (("version: 2026.07\n", "no commit: line"),
+                               ("commit: ece349ade297\n", "is not a full 40-hex SHA")):
+            with self.subTest(text=text):
+                self.pin.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, fragment):
+                    ue.read_pin(self.pin)
+
     def test_real_pin_and_register_parse(self):
-        self.assertEqual(ue.read_pin(ue.PIN), "ece349ade2973e220f524ce59e59711cc919263f")
+        # The live pin moves with U-Boot updates; the workflow checks its ancestry against a real clone.
+        self.assertRegex(ue.read_pin(ue.PIN), r"^[0-9a-f]{40}$")
         rows, errors = ue.read_register(ue.REGISTER)
         self.assertEqual(errors, [])
         row = next(r for r in rows if r["cve_id"] == "CVE-2026-46728")

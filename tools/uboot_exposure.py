@@ -19,7 +19,10 @@ owner's decision. The status table goes to stdout, or to $GITHUB_STEP_SUMMARY
 when that is set, and also to --summary if given.
 
 Git runs with lazy fetching off, so a fix commit missing from a partial clone
-is reported rather than fetched. Standard library only.
+is reported rather than fetched. In a shallow clone a "not an ancestor" answer
+is reported as indeterminate, since the history between the two commits may be
+missing. A --config file that sets no CONFIG_ symbol is rejected. Standard
+library only.
 """
 from __future__ import annotations
 
@@ -97,7 +100,8 @@ def read_register(path: Path) -> tuple[list[dict], list[str]]:
     """The register's rows, with every schema error found."""
     errors = []
     with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
+        # strict: an unterminated quote is an error, not a field that swallows the rows after it.
+        reader = csv.DictReader(f, strict=True)
         if reader.fieldnames != COLUMNS:
             return [], [f"{path.name}: columns are {reader.fieldnames}, expected {COLUMNS}"]
         rows = list(reader)
@@ -136,11 +140,19 @@ def read_configs(specs: list[str]) -> dict[str, dict[str, str]]:
             raise ValueError(f"--config {name}: given twice")
         if not Path(path).is_file():
             raise ValueError(f"--config {name}: {path} not found")
-        builds[name] = settings(Path(path))
+        have = settings(Path(path))
+        if not have:
+            # Kconfig always writes CONFIG_X= lines; without any, every row would read as compiled-out.
+            raise ValueError(f"--config {name}: {path} sets no CONFIG_ symbol, so it is not a Kconfig .config")
+        builds[name] = have
     return builds
 
 
 # --- git ------------------------------------------------------------------------
+
+class Indeterminate(RuntimeError):
+    """Git cannot answer the ancestry question in this clone."""
+
 
 class Git:
     """The few queries made of the U-Boot clone. Arguments are validated SHAs only."""
@@ -151,6 +163,7 @@ class Git:
         self.env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
         if self._run("rev-parse", "--git-dir").returncode != 0:
             raise ValueError(f"--uboot-git {repo}: not a git repository")
+        self.shallow = self._run("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
 
     def _run(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", "-C", str(self.repo), *args], env=self.env,
@@ -163,6 +176,10 @@ class Git:
         r = self._run("merge-base", "--is-ancestor", sha, of)
         if r.returncode not in (0, 1):
             raise RuntimeError(f"git merge-base --is-ancestor {sha} {of}: {r.stderr.strip()}")
+        if r.returncode == 1 and self.shallow:
+            # History stops at the shallow boundary, so "not an ancestor" may only mean "not fetched".
+            raise Indeterminate(f"the U-Boot clone is shallow, so git cannot tell whether {sha} is an "
+                                f"ancestor of {of}; use a clone with complete history (a blobless clone is fine)")
         return r.returncode == 0
 
 
@@ -196,7 +213,12 @@ def assess(rows: list[dict], pin: str, git: Git, builds: dict[str, dict[str, str
             fail(f"fix commit {fix} not found in the U-Boot clone")
             entry["status"] = {b: "unknown" for b in builds}
             continue
-        fixed = bool(fix) and git.is_ancestor(fix, pin)
+        try:
+            fixed = bool(fix) and git.is_ancestor(fix, pin)
+        except Indeterminate as e:
+            fail(str(e))
+            entry["status"] = {b: "unknown" for b in builds}
+            continue
         if fixed:
             entry["status"] = {b: "fixed" for b in builds}
         else:
