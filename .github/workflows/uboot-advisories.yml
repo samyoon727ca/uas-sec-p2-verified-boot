@@ -26,15 +26,11 @@ jobs:
       - name: Install pinned host packages from the Ubuntu snapshot (what U-Boot's Kconfig needs)
         run: |
           # Subset of the shared pin list: Kconfig's host tools and the cross compiler it probes.
-          # Bounded retries for transient snapshot 503s.
+          # The installer retries its snapshot downloads.
           list="$RUNNER_TEMP/kconfig-host-packages.txt"
           awk '$1 ~ /^(snapshot:|bison|flex|gcc|gcc-aarch64-linux-gnu|binutils-aarch64-linux-gnu|make)$/' cc/emu/host-packages.txt > "$list"
           test "$(wc -l < "$list")" -eq 7
-          for delay in 30 60 0; do
-            cc/emu/install-host-packages.sh "$list" && break
-            test "$delay" -gt 0 || exit 1
-            sleep "$delay"
-          done
+          cc/emu/install-host-packages.sh "$list"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/dl

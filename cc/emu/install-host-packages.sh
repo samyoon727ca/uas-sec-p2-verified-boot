@@ -11,6 +11,7 @@
 # libssl-dev, binutils-common for binutils-aarch64-linux-gnu, libuuid1 for
 # uuid-dev), apt moves it back to the snapshot's build instead of stopping with
 # "held broken packages". apt only changes what this install needs.
+# Downloads from the snapshot are retried (see net below); the install is not.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 LIST=${1:-$HERE/host-packages.txt}
@@ -39,11 +40,29 @@ APT=(-o "Dir::Etc::SourceList=/dev/null" -o "Dir::Etc::SourceParts=$SRC"
      -o "APT::Get::List-Cleanup=false")
 SUDO=$([[ $(id -u) -eq 0 ]] && echo "" || echo sudo)
 
-$SUDO apt-get "${APT[@]}" update -qq
+# The snapshot service at times answers with a 5xx error or drops the
+# connection, and some files still fail after apt's own retries. The steps that
+# only download (the index update and fetching the .debs) are tried up to five
+# times; apt keeps the files that already arrived, so each attempt fetches only
+# what is still missing. The install itself runs once, so a dependency
+# conflict fails straight away.
+net() {
+  local n
+  for n in 1 2 3 4 5; do
+    "$@" && return 0
+    (( n == 5 )) || { echo "snapshot download failed (attempt $n of 5), retrying in $((n * 20)) s" >&2; sleep $((n * 20)); }
+  done
+  return 1
+}
+
+net $SUDO apt-get "${APT[@]}" update -qq --error-on=any
 want=()
 for line in "${PKGS[@]}"; do read -r name version <<< "$line"; want+=("$name=$version"); done
-$SUDO env DEBIAN_FRONTEND=noninteractive apt-get "${APT[@]}" install -y -qq --no-install-recommends \
-  --allow-downgrades "${want[@]}"
+INSTALL=(install -y -qq --no-install-recommends --allow-downgrades "${want[@]}")
+net $SUDO apt-get "${APT[@]}" "${INSTALL[@]}" --download-only
+# A downgrade of a shared library (libc6, libssl3t64) must not make
+# needrestart restart the runner's own services in the middle of the job.
+$SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get "${APT[@]}" "${INSTALL[@]}"
 
 bad=0
 for line in "${PKGS[@]}"; do
