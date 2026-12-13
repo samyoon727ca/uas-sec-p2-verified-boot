@@ -1,0 +1,70 @@
+name: uboot-advisories
+
+# The U-Boot advisory register (data/uboot-advisories.csv) checked against the
+# pinned U-Boot and the Kconfig output of P2's two boot-loader configurations:
+# the QEMU build and the i.MX 8M Plus (DEBIX) approximation. The path filters
+# list everything the job runs or reads.
+on:
+  push:
+    paths: ["data/uboot-advisories.csv", "tools/uboot_exposure.py", "cc/uboot/**", "cc/build.sh", "cc/fetch.sh", "cc/emu/install-host-packages.sh", "cc/emu/host-packages.txt", ".github/workflows/uboot-advisories.yml"]
+  pull_request:
+    paths: ["data/uboot-advisories.csv", "tools/uboot_exposure.py", "cc/uboot/**", "cc/build.sh", "cc/fetch.sh", "cc/emu/install-host-packages.sh", "cc/emu/host-packages.txt", ".github/workflows/uboot-advisories.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exposure:
+    runs-on: ubuntu-24.04
+    # As verified-boot: a slow Ubuntu snapshot can hold the install step for many minutes.
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned to full commit SHAs; the tag is noted for review.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned host packages from the Ubuntu snapshot (what U-Boot's Kconfig needs)
+        run: |
+          # Subset of the shared pin list: Kconfig's host tools and the cross compiler it probes.
+          # The installer retries its snapshot downloads.
+          list="$RUNNER_TEMP/kconfig-host-packages.txt"
+          awk '$1 ~ /^(snapshot:|bison|flex|gcc|gcc-aarch64-linux-gnu|binutils-aarch64-linux-gnu|make)$/' cc/emu/host-packages.txt > "$list"
+          test "$(wc -l < "$list")" -eq 7
+          cc/emu/install-host-packages.sh "$list"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/dl
+          # Downloads only; cc/fetch.sh re-checks the SHA-256 on use.
+          key: uboot-advisories-dl-${{ hashFiles('cc/uboot/pin.txt') }}
+      - name: Make the qemu and imx8mp .config files with Kconfig only
+        run: OUT="$RUNNER_TEMP/uboot-advisories" cc/uboot/exposure_configs.sh
+      - name: Clone U-Boot (blobless) and fetch fix commits that are not on the default branch
+        env:
+          GIT_NO_LAZY_FETCH: "1"   # a missing commit is fetched by SHA below, never on demand
+        run: |
+          git clone --quiet --filter=blob:none --no-checkout https://github.com/u-boot/u-boot.git "$RUNNER_TEMP/u-boot"
+          # Only full SHAs leave the register; tools/uboot_exposure.py rejects anything else.
+          shas=$(python3 -c 'import csv, re, sys
+          for r in csv.DictReader(open(sys.argv[1], newline="", encoding="utf-8-sig")):
+              if re.fullmatch("[0-9a-f]{40}", r.get("fix_commit") or ""): print(r["fix_commit"])' data/uboot-advisories.csv)
+          for sha in $(awk '$1 == "commit:" {print $2}' cc/uboot/pin.txt) $shas; do
+            git -C "$RUNNER_TEMP/u-boot" cat-file -e "$sha^{commit}" 2>/dev/null && continue
+            git -C "$RUNNER_TEMP/u-boot" fetch --quiet --filter=blob:none origin "$sha" \
+              || echo "::warning::$sha is not in u-boot/u-boot; tools/uboot_exposure.py will report it"
+          done
+      - name: Check the register against the pin and both builds
+        run: |
+          python3 tools/uboot_exposure.py --uboot-git "$RUNNER_TEMP/u-boot" \
+            --config qemu="$RUNNER_TEMP/uboot-advisories/qemu.config" \
+            --config imx8mp="$RUNNER_TEMP/uboot-advisories/imx8mp.config" \
+            --summary "$RUNNER_TEMP/uboot-advisories/summary.md"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: uboot-advisories
+          path: |
+            ${{ runner.temp }}/uboot-advisories/qemu.config
+            ${{ runner.temp }}/uboot-advisories/imx8mp.config
+            ${{ runner.temp }}/uboot-advisories/summary.md
+          if-no-files-found: error
