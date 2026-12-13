@@ -58,7 +58,7 @@ One row per U-Boot advisory, with P2's recorded disposition against the pinned U
 | `p2_test` | The P2 test that exercises the advisory, empty until one exists |
 | `sources` | Primary-source URLs (fix commit, patch thread, CVE record), `;`-separated |
 
-Each advisory occupies one physical CSV line. This rule applies to quoted fields as well.
+The register must contain at least one advisory. Each advisory occupies one physical CSV line. This rule applies to quoted fields as well.
 
 For each row the tool finds a status:
 - `fixed` when `fix_commit` is an ancestor of the pin commit (`git merge-base --is-ancestor`);
@@ -70,7 +70,8 @@ The gate fails when:
 - `disposition` is `compiled-out` but some build is exposed (the claim is stale);
 - `disposition` is `accepted` or `proposed` and `rationale` is empty;
 - the file is malformed: wrong columns, an unterminated quoted field, a duplicate CVE, an unknown disposition, a malformed SHA or `CONFIG_` symbol, or a fix commit not found in the clone;
-- the check cannot be trusted: a `.config` that sets no `CONFIG_` symbol, or a shallow clone in which git reports a fix as not an ancestor (the history between the fix and the pin may simply be missing; use a full or blobless clone).
+- a `.config` lacks an integer `CONFIG_BOOTDELAY` or any `CONFIG_TOOLS_*` assignment. Both P2 builds have these settings. The tools section appears near the end of U-Boot's Kconfig output, so this check catches truncated files before missing symbols can count as disabled.
+- git reports a fix as not an ancestor in a shallow clone. The history between the fix and the pin may be missing. Use a full or blobless clone.
 
 `accepted` records the owner's decision to carry an exposed advisory. `proposed` is a disposition awaiting that decision: it passes with a warning and is listed in the job summary.
 

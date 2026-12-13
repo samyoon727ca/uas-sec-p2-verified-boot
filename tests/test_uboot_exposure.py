@@ -207,6 +207,7 @@ class ExposureTest(unittest.TestCase):
 
     def test_malformed_register_fails(self):
         cases = {
+            "no advisory rows": [],
             "listed twice": [self.row(disposition="accepted", rationale="r")] * 2,
             "unknown disposition 'wontfix'": [self.row(disposition="wontfix")],
             "is not a full 40-hex SHA": [self.row(fix_commit=self.commits["fix"][:12], disposition="fixed")],
@@ -256,6 +257,19 @@ class ExposureTest(unittest.TestCase):
                                   ([f"x={self.dir / 'none.config'}"], "not found")):
             with self.subTest(configs=configs):
                 self.assertFails(self.run_check(self.row(), configs=configs), fragment)
+
+    def test_truncated_config_cannot_support_a_compiled_out_claim(self):
+        row = self.row(fix_commit=self.commits["side"], disposition="compiled-out")
+        self.assertFails(self.run_check(row, configs=[CONFIGS[0]]), "it is exposed in qemu")
+        lines = (FIXTURES / "qemu.config").read_text(encoding="utf-8").splitlines(keepends=True)
+        path = self.dir / "qemu.config"
+        for length, missing in ((5, "CONFIG_BOOTDELAY"), (len(lines) - 1, "CONFIG_TOOLS_")):
+            with self.subTest(length=length):
+                path.write_text("".join(lines[:length]), encoding="utf-8")
+                report = self.run_check(row, configs=[CONFIGS[1], f"qemu={path}"])
+                self.assertFails(report, f"--config qemu: {path} is incomplete")
+                self.assertIn(missing, report.errors[0])
+                self.assertEqual(report.rows, [])
 
     def test_a_config_that_sets_nothing_is_rejected(self):
         # The board fixture is a valid .config with "# CONFIG_FIT_SIGNATURE is not set": compiled-out holds.

@@ -21,8 +21,9 @@ when that is set, and also to --summary if given.
 Git runs with lazy fetching off, so a fix commit missing from a partial clone
 is reported rather than fetched. In a shallow clone a "not an ancestor" answer
 is reported as indeterminate, since the history between the two commits may be
-missing. A --config file that sets no CONFIG_ symbol is rejected. Standard
-library only.
+missing. The register must contain at least one advisory. Each --config must
+include settings from both the boot and host tools sections of P2's generated
+U-Boot configuration. Standard library only.
 """
 from __future__ import annotations
 
@@ -105,6 +106,8 @@ def read_register(path: Path) -> tuple[list[dict], list[str]]:
         if reader.fieldnames != COLUMNS:
             return [], [f"{path.name}: columns are {reader.fieldnames}, expected {COLUMNS}"]
         rows = list(reader)
+    if not rows:
+        return [], [f"{path.name}: no advisory rows"]
     seen = set()
     for n, row in enumerate(rows, start=2):
         where = f"{path.name}:{n}"
@@ -147,6 +150,13 @@ def read_configs(specs: list[str]) -> dict[str, dict[str, str]]:
         if not have:
             # Kconfig always writes CONFIG_X= lines; without any, every row would read as compiled-out.
             raise ValueError(f"--config {name}: {path} sets no CONFIG_ symbol, so it is not a Kconfig .config")
+        # Both P2 configs have a boot delay and reach tools/Kconfig near the end
+        # of U-Boot's output. Check these independently of the advisory symbols,
+        # which Kconfig can omit entirely when their dependencies are off.
+        if not re.fullmatch(r"-?[0-9]+", have.get("CONFIG_BOOTDELAY", "")):
+            raise ValueError(f"--config {name}: {path} is incomplete: expected an integer CONFIG_BOOTDELAY")
+        if not any(key.startswith("CONFIG_TOOLS_") and value for key, value in have.items()):
+            raise ValueError(f"--config {name}: {path} is incomplete: missing CONFIG_TOOLS_ settings")
         builds[name] = have
     return builds
 
